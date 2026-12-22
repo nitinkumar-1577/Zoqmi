@@ -16,11 +16,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/saadkamal/opensky.git"
+    "url": "git+https://github.com/nitinkumar-1577/Zoqmi.git"
   },
-  "homepage": "https://github.com/saadkamal/opensky",
+  "homepage": "https://github.com/nitinkumar-1577/Zoqmi",
   "bugs": {
-    "url": "https://github.com/saadkamal/opensky/issues"
+    "url": "https://github.com/nitinkumar-1577/Zoqmi/issues"
   },
   "engines": {
     "node": ">=22.13.0"
