@@ -1,3 +1,6 @@
+<p align="center">
+  <img src="zoqmi-logo.png" alt="Zoqmi Logo" width="180">
+</p>
 # Zoqmi
 
 **An AI-powered desktop assistant for Windows.**
