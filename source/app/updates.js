@@ -180,7 +180,7 @@ class Updates {
     const response = await this.request(catalog, {
       headers: {
         Accept: "application/vnd.github+json",
-        "User-Agent": "Opensky-update-check",
+        "User-Agent": "Zoqmi-update-check",
       },
       redirect: "error",
       signal: AbortSignal.timeout(12000),
