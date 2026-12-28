@@ -2379,6 +2379,7 @@ async function run(input) {
     (!configured() || (slots[provider()] && provider() !== "custom" && !apiKey())) &&
     !target
   ) {
+    if (voice) stop();
     ui("draft", input);
     setup.open("ai");
     return;
@@ -2439,6 +2440,7 @@ async function run(input) {
       }
       if (token !== epoch) return;
       if (!configured() || (slots[provider()] && provider() !== "custom" && !apiKey())) {
+        if (voice) stop();
         ui("draft", input);
         setup.open("ai");
         return;
