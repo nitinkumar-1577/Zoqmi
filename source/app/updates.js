@@ -107,7 +107,7 @@ function installsItself({
   },
 } = {}) {
   if (platform === "darwin")
-    return !/^\\/Volumes\\/|\\/AppTranslocation\\//.test(execPath);
+    return !execPath.startsWith("/Volumes/") && !execPath.includes("/AppTranslocation/");
   if (platform === "win32")
     return !!windowsInstallFolder({ execPath, writable });
   return !!env.APPIMAGE && writable(path.dirname(env.APPIMAGE));
