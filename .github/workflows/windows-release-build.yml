@@ -43,6 +43,23 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Download and verify local speaker model
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force speaker | Out-Null
+          $model = Join-Path $PWD "speaker/speaker.onnx"
+          Invoke-WebRequest -Uri "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx" -OutFile $model
+          $actual = (Get-FileHash -Algorithm SHA256 $model).Hash.ToLowerInvariant()
+          $expected = "6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8"
+          if ($actual -ne $expected) {
+            Remove-Item $model -Force
+            throw "Speaker model SHA-256 verification failed."
+          }
+          if ((Get-Item $model).Length -ne 26534404) {
+            Remove-Item $model -Force
+            throw "Speaker model size verification failed."
+          }
+
       - name: Run tests
         run: npm test
 
