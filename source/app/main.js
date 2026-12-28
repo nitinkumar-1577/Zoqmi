@@ -735,6 +735,14 @@ function handle(name, fn) {
   });
 }
 handle("set", change);
+handle("mcp", (enabled) => setMcpEnabled(enabled));
+handle("mcpFile", () => {
+  if (!mcpBridge || config.mcpEnabled !== true) throw Error("Enable external AI agents first.");
+  const connectionPath = path.join(app.getPath("userData"), "mcp-connection.json");
+  if (!fs.existsSync(connectionPath)) throw Error("The connection file isn't ready yet.");
+  shell.showItemInFolder(connectionPath);
+  return true;
+});
 // ---- Hands-free listening: a hidden page keeps the microphone while the bar is closed ----
 let listenerWin = null;
 let listenerOn = false;
