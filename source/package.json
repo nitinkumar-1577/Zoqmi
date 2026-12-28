@@ -59,7 +59,10 @@
     ],
     "asar": true,
     "asarUnpack": [
-      "**/*.node"
+      "**/*.node",
+      "**/*.dll",
+      "**/*.so",
+      "**/*.dylib"
     ],
     "win": {
       "target": [
