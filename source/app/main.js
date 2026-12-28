@@ -939,6 +939,7 @@ handle("forgetVoice", () => {
 });
 handle("account", (login) => account(login === true));
 handle("checkUpdates", checkForUpdates);
+handle("cancelUpdate", () => updates.cancel());
 handle("startAtLogin", (enabled) => {
   if (typeof enabled !== "boolean") throw Error("Choose on or off.");
   login.set(enabled);
