@@ -624,19 +624,24 @@ const pages = {
         tr("One more time for 6 seconds. For example, tell me what you plan to do tomorrow."),
       ];
       const clips = [];
-      for (const sentence of sentences) {
-        for (let count = 3; count > 0; count--) {
-          status.textContent = tr("Get ready… {n}", { n: count });
-          await new Promise((resolve) => setTimeout(resolve, 700));
+      await sky.invoke("voiceEnrollment", true);
+      try {
+        for (const sentence of sentences) {
+          for (let count = 3; count > 0; count--) {
+            status.textContent = tr("Get ready… {n}", { n: count });
+            await new Promise((resolve) => setTimeout(resolve, 700));
+          }
+          status.textContent = sentence;
+          clips.push(await recordVoiceClip(6000, prefs?.noiseCancel !== false));
         }
-        status.textContent = sentence;
-        clips.push(await recordVoiceClip(6000, prefs?.noiseCancel !== false));
+        status.textContent = tr("Learning your voice…");
+        await sky.invoke("enrollVoice", clips);
+        status.textContent = tr("Done. It now listens only to you.");
+        applyPrefs(await sky.invoke("settings"));
+        go("assistant");
+      } finally {
+        await sky.invoke("voiceEnrollment", false).catch(() => {});
       }
-      status.textContent = tr("Learning your voice…");
-      await sky.invoke("enrollVoice", clips);
-      status.textContent = tr("Done. It now listens only to you.");
-      applyPrefs(await sky.invoke("settings"));
-      go("assistant");
     };
     return [
       field,
