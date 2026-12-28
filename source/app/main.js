@@ -217,6 +217,7 @@ let bar,
   onDevice,
   live,
   voice = false,
+  voiceEnrollmentActive = false,
   busy = false,
   epoch = 0,
   previous,
@@ -897,6 +898,13 @@ function preparedClip(pcm) {
   }
   return boost(audio);
 }
+handle("voiceEnrollment", (active) => {
+  if (typeof active !== "boolean") throw Error("Choose whether voice enrollment is active.");
+  if (active && (!bar || bar.isDestroyed() || !bar.isVisible()))
+    throw Error("Open Assistant settings before teaching your voice.");
+  voiceEnrollmentActive = active;
+  return true;
+});
 handle("enrollVoice", async (clips) => {
   if (!Array.isArray(clips) || clips.length < 3 || clips.length > 6)
     throw Error("Record three short clips of your voice.");
@@ -2570,6 +2578,7 @@ else
         setupActive: !!setup?.active,
         listening: voiceSettings.state.listening,
         liveVoice: !!voice,
+        voiceEnrollmentActive,
       });
     // Electron denies media requests unless the app explicitly handles them.
     // Only the wake listener, active onboarding voice window, or the visible bar
