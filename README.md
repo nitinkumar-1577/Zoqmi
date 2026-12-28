@@ -22,6 +22,10 @@ The latest public release is **Zoqmi v1.0.0**.
 
 Zoqmi is an AI-powered desktop assistant made for Windows.
 
+## External AI agents (experimental)
+
+A local MCP bridge for compatible agents such as Claude Code and OpenAI Codex is under development on the `feature/zoqmi-agent-mcp-bridge` branch. It is not included in the v1.0.0 installer. See [the experimental integration notes](source/EXTERNAL-AGENTS.md) for developer setup and security details.
+
 ## Releases
 
 See the [Releases page](https://github.com/nitinkumar-1577/Zoqmi/releases) for downloads and future versions.
