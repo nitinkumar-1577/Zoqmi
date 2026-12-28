@@ -58,6 +58,7 @@ const voiceSettings = require("./voice");
 const speaker = require("./speaker");
 const { Denoiser } = require("./denoise");
 const { boost, Speech } = require("./speech");
+const { createLocalVoiceClient } = require("./local-voice");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
@@ -682,6 +683,7 @@ function settings() {
   };
 }
 function hearsDirectly() {
+  if (!configured()) return false;
   const id = provider();
   return (
     isLive(id) ||
@@ -1904,14 +1906,25 @@ let chosen = "";
 function configured() {
   return Boolean(config.provider || availableKey(config, providerEnv));
 }
+function localVoiceClient() {
+  return createLocalVoiceClient({
+    ready: () => ready("whisper", fetch),
+    transcribe: (audio, signal) =>
+      transcribe(audio, fetch, signal, languageCode(config.language), tr),
+    run,
+    ui,
+    finish,
+    fail: (message) => stop(message),
+    tr,
+  });
+}
 function connect() {
   if (waylandOnly) throw Error(tr(localOnlyMessage));
-  if (!configured())
-    throw Error(
-      tr(
-        "Choose a connection in Settings and save before sharing your screen.",
-      ),
-    );
+  if (!configured()) {
+    if (live) return live;
+    clearTimeout(idleTimer);
+    return (live = localVoiceClient());
+  }
   clearTimeout(idleTimer);
   if (live) return live;
   const mode = provider();
@@ -2092,10 +2105,6 @@ async function startListening(requested, automatic) {
       throw Error("Only my voice is enabled, but voice matching is unavailable. Check Assistant and voice settings.");
     if (hearsDirectly())
       throw Error("Only my voice cannot filter a live audio connection. Switch to speech-to-text on this computer first.");
-  }
-  if (!configured()) {
-    setup.open("ai");
-    return;
   }
   if (!hearsDirectly() && !whisperLanguage(config.language))
     throw Error(
