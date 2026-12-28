@@ -1,7 +1,7 @@
 {
   "name": "Zoqmi",
   "productName": "ZOQMI",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "ZOQMI AI: control your computer by voice or text.",
   "author": "Saad Kamal and Opensky contributors",
@@ -35,9 +35,41 @@
     "semver@7": "7.8.6"
   },
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "dist:win": "electron-builder --win dir --x64"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.6.0"
+    "@modelcontextprotocol/client": "^2.6.0",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "com.zoqmi.desktop",
+    "productName": "ZOQMI",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "app/**/*",
+      "assets/**/*",
+      "package.json",
+      "!test/**/*",
+      "!EXTERNAL-AGENTS.md"
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    }
   }
 }
