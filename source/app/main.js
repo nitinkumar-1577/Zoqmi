@@ -206,6 +206,7 @@ const providerEnv = relaunch ? {} : takeProviderEnvironment(process.env);
 const mac = process.platform === "darwin";
 let mcpBridge;
 let mcpBridgeClosing = false;
+let mcpStartPromise;
 let bar,
   overlay,
   presence,
@@ -618,6 +619,8 @@ function settings() {
     version: app.getVersion(),
     packaged: app.isPackaged,
     automaticUpdates: config.automaticUpdates === true,
+    mcpEnabled: config.mcpEnabled === true,
+    mcpRunning: !!mcpBridge,
     updatesItself: updates.installs(),
     updateProgress,
     provider: connection,
