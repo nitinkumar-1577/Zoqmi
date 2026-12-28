@@ -122,7 +122,14 @@ class Speech {
   clean(data) {
     if (!voice.state.noise) return data;
     if (this.cleaner === null) this.cleaner = new Denoiser(this.rate);
-    return this.cleaner.ready ? this.cleaner.process(data) : data;
+    if (!this.cleaner.ready) return data;
+    try {
+      return this.cleaner.process(data);
+    } catch {
+      this.cleaner.close();
+      this.cleaner = { ready: false };
+      return data;
+    }
   }
   push(bytes) {
     const incoming = Buffer.from(bytes);
