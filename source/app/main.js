@@ -90,7 +90,7 @@ const {
   listensOnOpen,
 } = require("./providers");
 const { setOption } = require("./options");
-const { canGrantMicrophone } = require("./mic-permission");
+const { canGrantMicrophone, canGrantDisplayCapture } = require("./mic-permission");
 const { checkKey, inspectServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
 const { serviceName, isLive } = require("./ai");
@@ -2561,6 +2561,7 @@ else
         webContents,
         permission,
         mediaTypes: details?.mediaTypes,
+        mediaType: details?.mediaType,
         listener: listenerWin?.webContents,
         bar: bar?.webContents,
         listening: voiceSettings.state.listening,
@@ -2572,11 +2573,17 @@ else
     // session/setup, may use audio. Camera and all other windows stay denied.
     session.defaultSession.setPermissionRequestHandler(
       (webContents, permission, callback, details) =>
-        callback(microphoneAllowed(webContents, permission, details)),
+        callback(
+          permission === "display-capture"
+            ? canGrantDisplayCapture({ webContents, permission, bar: bar?.webContents })
+            : microphoneAllowed(webContents, permission, details),
+        ),
     );
     session.defaultSession.setPermissionCheckHandler(
       (webContents, permission, _origin, details) =>
-        microphoneAllowed(webContents, permission, details),
+        permission === "display-capture"
+          ? canGrantDisplayCapture({ webContents, permission, bar: bar?.webContents })
+          : microphoneAllowed(webContents, permission, details),
     );
     applyVoice();
     useConnectorFolder(path.join(app.getPath("userData"), "connector"));
