@@ -50,7 +50,7 @@ jobs:
           if (!(Test-Path (Join-Path $app "ZOQMI.exe"))) {
             throw "Expected ZOQMI.exe was not produced."
           }
-          $zip = Join-Path $PWD "dist/ZOQMI-1.1.0-win-x64-Setup.zip"
+          $zip = Join-Path $PWD "dist/ZOQMI-1.1.1-win-x64-Setup.zip"
           Compress-Archive -Path (Join-Path $app "*") -DestinationPath $zip -CompressionLevel Optimal
           if (!(Test-Path $zip) -or (Get-Item $zip).Length -lt 1MB) {
             throw "The Windows ZIP is missing or unexpectedly small."
@@ -59,8 +59,8 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZOQMI-1.1.0-win-x64-Setup
-          path: source/dist/ZOQMI-1.1.0-win-x64-Setup.zip
+          name: ZOQMI-1.1.1-win-x64-Setup
+          path: source/dist/ZOQMI-1.1.1-win-x64-Setup.zip
           if-no-files-found: error
           retention-days: 30
 
@@ -68,10 +68,13 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
+          tag_name: v1.1.1
           target_commitish: ${{ github.sha }}
-          name: ZOQMI v1.1.0
-          draft: true
+          name: ZOQMI v1.1.1
+          draft: false
           prerelease: false
           generate_release_notes: true
-          files: source/dist/ZOQMI-1.1.0-win-x64-Setup.zip
+          files: |
+            source/dist/ZOQMI-1.1.1-win-x64-Setup.zip
+            source/dist/ZOQMI-1.1.1-win-x64-Setup.exe
+            source/dist/latest.yml
