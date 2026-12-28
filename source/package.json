@@ -37,7 +37,9 @@
   },
   "scripts": {
     "test": "node --test",
-    "dist:win": "electron-builder --win dir nsis --x64 --publish never"
+    "dist:win": "electron-builder --win dir nsis --x64 --publish never",
+    "build:llama": "node scripts/build-llama.js",
+    "test:llama": "node scripts/smoke-llama.js"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
@@ -79,7 +81,17 @@
           ]
         }
       ],
-      "icon": "assets/icon.ico"
+      "icon": "assets/icon.ico",
+      "extraResources": [
+        {
+          "from": "vendor/llama/win-${arch}",
+          "to": "llama",
+          "filter": [
+            "llama-server.exe",
+            "LICENSE"
+          ]
+        }
+      ]
     },
     "artifactName": "ZOQMI-${version}-win-${arch}-Setup.${ext}",
     "nsis": {
