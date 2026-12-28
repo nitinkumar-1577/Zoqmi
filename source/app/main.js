@@ -2187,6 +2187,7 @@ async function startListening(requested, automatic) {
     return;
   }
   voice = true;
+  if (listenerWin && !listenerWin.isDestroyed()) tickListener(false);
   ui("busy", false);
   presence?.setToolTip(listeningTip());
   watchEscape();
