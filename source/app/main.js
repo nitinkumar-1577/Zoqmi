@@ -205,6 +205,7 @@ const relaunch =
 const providerEnv = relaunch ? {} : takeProviderEnvironment(process.env);
 const mac = process.platform === "darwin";
 let mcpBridge;
+let mcpBridgeClosing = false;
 let bar,
   overlay,
   presence,
@@ -2385,6 +2386,7 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  mcpBridgeClosing = true;
   mcpBridge?.close().catch((error) => console.warn("Could not close MCP bridge:", error));
   mcpBridge = null;
   numbers.clear();
@@ -2591,6 +2593,7 @@ else
         stop,
         getState: () => ({ busy, voice, reviewing: reviewing() }),
       }).then((bridge) => {
+        if (mcpBridgeClosing) return bridge.close();
         mcpBridge = bridge;
         console.info("ZOQMI MCP bridge ready at", bridge.endpoint);
       }).catch((error) => {
