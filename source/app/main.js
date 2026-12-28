@@ -587,6 +587,14 @@ function write(next) {
 }
 // The text of a setting's window never decides more than that setting.
 function change(name, value) {
+  if (name === "voiceLock" && value === true) {
+    if (!Array.isArray(config.voiceprint))
+      throw Error("Teach your voice before turning on voice matching.");
+    if (!speaker.available())
+      throw Error("Voice matching is unavailable: " + speaker.why());
+    if (hearsDirectly())
+      throw Error("Only my voice requires speech to be transcribed on this computer. Switch off live audio first.");
+  }
   const next = setOption(config, name, name === "wakeName" ? wake.cleanName(value) : value);
   if (name === "autoListen" && value && config.voice === false)
     throw Error("Turn on Voice first.");
@@ -848,7 +856,24 @@ ipcMain.on("listen:failed", (event) => {
   if (!listenerWin || event.sender !== listenerWin.webContents) return;
   listenerOn = false;
 });
-handle("voiceInfo", () => ({ available: speaker.available(), reason: speaker.why() }));
+handle("voiceInfo", () => {
+  let noiseAvailable = false;
+  let cleaner;
+  try {
+    cleaner = new Denoiser(16000);
+    noiseAvailable = cleaner.ready;
+  } catch (error) {
+    console.warn("[ZOQMI noise reduction]", error);
+  } finally {
+    cleaner?.close();
+  }
+  return {
+    available: speaker.available(),
+    reason: speaker.why(),
+    noiseAvailable,
+    voiceLockSupported: !hearsDirectly(),
+  };
+});
 // Prepare a recording the same way live speech is prepared, so the voice print matches.
 function preparedClip(pcm) {
   let audio = pcm.subarray(0, pcm.length - (pcm.length % 640));
@@ -2062,6 +2087,12 @@ ipcMain.handle("voice", async (event, automatic = false) => {
 async function startListening(requested, automatic) {
   if (waylandOnly) throw Error(localOnlyMessage);
   if (config.voice === false) return;
+  if (config.voiceLock === true) {
+    if (!Array.isArray(config.voiceprint) || !speaker.available())
+      throw Error("Only my voice is enabled, but voice matching is unavailable. Check Assistant and voice settings.");
+    if (hearsDirectly())
+      throw Error("Only my voice cannot filter a live audio connection. Switch to speech-to-text on this computer first.");
+  }
   if (!configured()) {
     setup.open("ai");
     return;
