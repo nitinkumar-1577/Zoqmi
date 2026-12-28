@@ -49,6 +49,7 @@ const {
 } = require("./languages");
 const { LocalCommands, folders, programs, validate } = require("./commands");
 const { windowsApps, openWindowsApp } = require("./windows-apps");
+const { findChrome } = require("./chrome");
 const Live = require("./realtime");
 const { Gemini } = require("./gemini");
 const LocalVision = require("./local-vision");
@@ -304,7 +305,7 @@ function problem(message) {
   if (
     request &&
     config.autoContinue !== false &&
-    autoResumes < 3 &&
+    autoResumes < 5 &&
     /^Paused · (The pointer moved off target|The target changed|Duplicate|Another action is pending|The completed call changed)/.test(
       original,
     )
@@ -1584,15 +1585,24 @@ async function openProgram(name) {
   if (linux) return driver.launch(name);
   if (process.platform === "win32" && windowsApps.includes(name))
     return openWindowsApp(name);
-  const target = programs[name][mac ? 0 : 1];
+  const target =
+    process.platform === "win32" && name === "chrome"
+      ? await findChrome()
+      : programs[name][mac ? 0 : 1];
+  if (!target)
+    throw Error(
+      "Google Chrome was not found. Install Chrome or choose your default browser.",
+    );
   if (mac) await promisify(execFile)("/usr/bin/open", ["-a", target]);
-  else if (target.endsWith(".exe"))
+  else if (target.toLowerCase().endsWith(".exe"))
     await new Promise((resolve, reject) => {
       const child = require("node:child_process").spawn(target, [], {
         detached: true,
         stdio: "ignore",
       });
-      child.once("error", reject);
+      child.once("error", () =>
+        reject(Error("Could not start " + path.basename(target) + ".")),
+      );
       child.once("spawn", () => {
         child.unref();
         resolve();

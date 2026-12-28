@@ -25,3 +25,9 @@ test("supports a short custom wake name with an exact phonetic match", () => {
   assert.equal(wake.find("Hey Ava open settings"), 2);
   assert.equal(wake.filter("Hey Ava open settings", 4000), "open settings");
 });
+
+test("recognizes a wake name split into multiple recognized words", () => {
+  wake.configure({ name: "ZOQMI", gate: false });
+  assert.equal(wake.find("Hey Zoq Mi open Chrome"), 3);
+  assert.equal(wake.filter("Hey Zoq Mi open Chrome", 5000), "open Chrome");
+});

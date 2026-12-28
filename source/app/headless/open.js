@@ -7,6 +7,7 @@ const path = require("node:path");
 const { promisify } = require("node:util");
 const { folders, programs } = require("../commands");
 const { windowsApps, openWindowsApp } = require("../windows-apps");
+const { findChrome } = require("../chrome");
 
 const folderNames = {
   desktop: "Desktop",
@@ -58,9 +59,17 @@ function createOpen({
       return openApp(name);
     if (!Object.hasOwn(programs, name)) throw Error("Unsupported app");
     if (platform === "linux") return driver.launch(name);
-    const target = programs[name][mac ? 0 : 1];
+    const target =
+      platform === "win32" && name === "chrome"
+        ? await findChrome({ home })
+        : programs[name][mac ? 0 : 1];
+    if (!target)
+      throw Error(
+        "Google Chrome was not found. Install Chrome or choose your default browser.",
+      );
     if (mac) await exec(launcher, ["-a", target]);
-    else if (target.endsWith(".exe")) await detach(target, [], run);
+    else if (target.toLowerCase().endsWith(".exe"))
+      await detach(target, [], run);
     else await detach(launcher, [target], run);
   };
 }

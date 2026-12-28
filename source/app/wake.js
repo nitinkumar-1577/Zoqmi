@@ -83,15 +83,22 @@ function find(text, name = state.name) {
   // The name may follow one greeting word ("hey", "ओके") or two ("ok hey").
   for (let start = 0; start <= 2 && start < heard.length; start++) {
     if (start && !prefixes.has(heard[start - 1].toLowerCase())) break;
-    const end = start + target.length;
-    if (end > heard.length) break;
-    const heardName = heard.slice(start, end);
-    const got = skeleton(heardName.join(""));
-    if (
-      (goal && got && distance(got, goal) <= allowed) ||
-      (!goal && heardName.join(" ").toLowerCase() === target.join(" ").toLowerCase())
-    )
-      return end;
+    // Speech recognizers sometimes split one short wake name into two or
+    // three words ("ZOQMI" -> "Zoq Mi"). Compare the joined sound, but only
+    // for a single configured name word to avoid swallowing command words.
+    const maxParts = target.length === 1 ? 3 : target.length;
+    for (let parts = maxParts; parts >= target.length; parts--) {
+      const end = start + parts;
+      if (end > heard.length) continue;
+      const heardName = heard.slice(start, end);
+      const got = skeleton(heardName.join(""));
+      if (
+        (goal && got && distance(got, goal) <= allowed) ||
+        (!goal &&
+          heardName.join(" ").toLowerCase() === target.join(" ").toLowerCase())
+      )
+        return end;
+    }
   }
   return 0;
 }

@@ -13,6 +13,11 @@ async function start() {
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
     context = new AudioContext({ sampleRate: 16000 });
+    // Hidden always-on listeners can be created while Chromium's audio context
+    // is suspended. Explicitly resume it before wiring the microphone pipeline.
+    if (context.state !== "running") await context.resume();
+    if (context.state !== "running")
+      throw Error("Microphone audio is paused. Check Windows microphone privacy settings.");
     const source = context.createMediaStreamSource(stream);
     const tap = context.createScriptProcessor(2048, 1, 1);
     let carry = new Int16Array(0);
