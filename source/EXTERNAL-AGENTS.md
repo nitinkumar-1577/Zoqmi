@@ -2,7 +2,7 @@
 
 This integration is being developed on the `feature/zoqmi-agent-mcp-bridge` branch. It is **not included in the public v1.0.0 installer yet**. Do not use it as a production feature until the branch has been built and tested on Windows.
 
-ZOQMI exposes a local Model Context Protocol (MCP) endpoint so compatible desktop agents can submit a natural-language task to the running ZOQMI app.
+ZOQMI can expose a local Model Context Protocol (MCP) endpoint so compatible desktop agents can submit a natural-language task to the running ZOQMI app. The bridge is disabled by default and must be explicitly enabled.
 
 ## What the bridge exposes
 
@@ -11,6 +11,18 @@ ZOQMI exposes a local Model Context Protocol (MCP) endpoint so compatible deskto
 - `zoqmi_stop`: asks ZOQMI to stop its current task or voice session.
 
 The bridge does **not** expose arbitrary shell execution, JavaScript execution, raw screen contents, or direct unvalidated desktop-action steps. Submitted commands go through ZOQMI's existing execution and approval flow. The person at the computer must handle any approval prompt shown by ZOQMI.
+
+## Enable the experimental bridge
+
+1. Close ZOQMI.
+2. Open the preferences file in Notepad:
+   - `%APPDATA%\ZOQMI\preferences.json`
+   - If ZOQMI is reusing an older Opensky data folder: `%APPDATA%\Opensky\preferences.json`
+3. Add the property `"mcpEnabled": true` inside the existing JSON object. For example, if the file contains `{}`, change it to `{"mcpEnabled": true}`. Preserve all other settings and valid JSON syntax.
+4. Save the file and start ZOQMI again.
+5. Confirm that `mcp-connection.json` appears in the same folder.
+
+To turn the bridge off, close ZOQMI, remove the `mcpEnabled` property (or set it to `false`), save the JSON file, and restart ZOQMI.
 
 ## Local endpoint and credential
 
@@ -77,7 +89,7 @@ Save the file, fully close and reopen Codex, then check `codex mcp list` or `/mc
 - If the connection file is missing, restart ZOQMI and check its application data folder.
 - The endpoint uses local port `47821`. If another application already occupies that port, the bridge will not start; ZOQMI itself should continue to work.
 - If you delete `mcp-connection.json`, ZOQMI generates a new token on its next launch. Update the saved Claude Code or Codex credential as well.
-- To disable the bridge manually, set `"mcpEnabled": false` in ZOQMI's `preferences.json`, then restart ZOQMI.
+- The bridge is opt-in. If the connection file is absent, verify that `mcpEnabled` is set to `true` in `preferences.json` and restart ZOQMI.
 
 ## Developer notes
 
