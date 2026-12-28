@@ -228,60 +228,34 @@ class Updates {
         }
         if (this.quiet) return this.propose(update);
       }
-      // This answer replaces an offer that’s still waiting.
       this.offer = null;
       if (!update) {
         await this.confirm(
           this.tr("ZOQMI is up to date"),
-          this.tr(
-            "You’re running {version}. No newer compatible download is available.",
-            { version: this.current },
-          ),
+          this.tr("You’re running {version}. No newer compatible download is available.", { version: this.current }),
         );
         return;
       }
+      // A manual Check now is the user's instruction to update.
+      const canInstall = this.app.isPackaged && update.automatic &&
+        this.installs() && (this.platform !== "linux" || !!process.env.APPIMAGE);
+      if (!canInstall) return await this.page(update);
       if (!this.ready) {
-        const canInstall =
-          this.app.isPackaged &&
-          update.automatic &&
-          (this.platform !== "linux" || !!process.env.APPIMAGE);
-        const accept = await this.confirm(
-          this.tr("ZOQMI {version} is available", {
-            version: update.version,
-          }),
-          this.tr(
-            canInstall
-              ? "Current version {version}. Download the update now? You’ll choose when to restart."
-              : "Current version {version}. Open the release page to update this installation manually.",
-            { version: this.current },
-          ),
-          canInstall ? "Download update" : "View release",
-        );
-        if (!accept) return;
-        if (!canInstall) return await this.page(update);
+        this.progress(this.tr("Downloading ZOQMI {version}…", { version: update.version }));
         await this.download(update);
         this.ready = update;
       }
-      if (this.busy())
-        return await this.confirm(
-          this.tr("Update downloaded"),
-          this.tr(
-            "Stop what ZOQMI is doing, then check for updates again to restart.",
-          ),
-        );
-      if (
+      if (this.busy()) {
         await this.confirm(
-          this.tr("ZOQMI {version} is ready", { version: update.version }),
-          this.tr("It restarts in a few seconds and keeps your settings."),
-          "Restart",
-        )
-      ) {
-        // An updater error can clear the download while the dialog is open.
-        if (this.ready !== update) return;
-        await this.restart();
+          this.tr("Update downloaded"),
+          this.tr("The update is downloaded. Stop the active task, then click Check now again to install it."),
+        );
+        return;
       }
-    } catch {
-      if (!this.quiet) await this.failure();
+      await this.restart();
+    } catch (error) {
+      console.error("[ZOQMI updater]", error);
+      if (!this.quiet) await this.failure(error);
     } finally {
       this.checking = false;
       this.getting = null;
@@ -300,15 +274,17 @@ class Updates {
     this.beforeRestart();
     this.updater.quitAndInstall();
   }
-  async failure() {
-    if (
-      await this.confirm(
-        this.tr("Couldn’t complete the update"),
-        this.tr("Check your connection or download a release from GitHub."),
-        "View releases",
-      )
-    )
-      await this.page(null);
+  async failure(error) {
+    const reason = String(error?.message || error || "Unknown update error")
+      .split("https://").join("")
+      .split("http://").join("")
+      .slice(0, 240);
+    const details = this.tr("Details: {reason}", { reason });
+    if (await this.confirm(
+      this.tr("Couldn’t complete the update"),
+      this.tr("Check your connection or try again.") + "\n\n" + details,
+      "View releases",
+    )) await this.page(null);
   }
   report(percent) {
     this.percent = percent;
