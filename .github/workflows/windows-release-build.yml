@@ -63,8 +63,21 @@ jobs:
       - name: Build pinned local Whisper server and model
         run: npm run servers
 
+      - name: Check changed JavaScript syntax
+        run: |
+          node --check app/main.js
+          node --check app/settings.js
+          node --check app/speaker.js
+          node --check app/denoise.js
+          node --check app/local-services.js
+          node --check app/speech.js
+          node --check scripts/build-whisper.js
+          node --check scripts/smoke-whisper.js
+
       - name: Run tests
         run: npm test
+        env:
+          ZOQMI_REQUIRE_SPEAKER_MODEL: "1"
 
       - name: Build Windows x64 app
         run: npm run dist:win
