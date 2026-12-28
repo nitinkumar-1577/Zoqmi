@@ -111,6 +111,7 @@ const {
 } = require("./visibility");
 const { Pointer, Unseen } = require("./pointer");
 const { Guard, needsReview } = require("./controls/guard");
+const { startMcpBridge } = require("./mcp-bridge");
 const { Answer } = require("./controls/answer");
 const { frontApp, frontWindow, settledWindow } = require("./controls/front");
 const { Numbers, numberCommand } = require("./controls/numbers");
@@ -203,6 +204,7 @@ const relaunch =
   !process.argv.some((arg) => arg.startsWith("--ozone-platform="));
 const providerEnv = relaunch ? {} : takeProviderEnvironment(process.env);
 const mac = process.platform === "darwin";
+let mcpBridge;
 let bar,
   overlay,
   presence,
@@ -2383,6 +2385,8 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  mcpBridge?.close().catch((error) => console.warn("Could not close MCP bridge:", error));
+  mcpBridge = null;
   numbers.clear();
   guard.reset();
   epoch++;
@@ -2578,6 +2582,21 @@ else
       cleanup();
       app.quit();
     });
+    // External agents use the same desktop command path as ZOQMI itself.
+    // The MCP bridge binds only to loopback and requires a per-launch token.
+    if (!waylandOnly && config.mcpEnabled !== false) {
+      startMcpBridge({
+        userDataPath: app.getPath("userData"),
+        run,
+        stop,
+        getState: () => ({ busy, voice, reviewing: reviewing() }),
+      }).then((bridge) => {
+        mcpBridge = bridge;
+        console.info("ZOQMI MCP bridge ready at", bridge.endpoint);
+      }).catch((error) => {
+        console.warn("ZOQMI MCP bridge could not start:", error);
+      });
+    }
   });
 app.on("will-quit", () => {
   cleanup();
