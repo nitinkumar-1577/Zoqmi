@@ -240,7 +240,15 @@ const packagedPrograms = (name) =>
       );
 function packagedWhisper() {
   if (linux || process.env.OPENSKY_WHISPER_PORT) return;
-  const server = new WhisperServer(packagedPrograms("whisper"));
+  // Windows and macOS release archives keep each architecture in its
+  // own folder (e.g. resources/whisper/win-x64). Match the release layout.
+  const folder = app.isPackaged
+    ? path.join(
+        packagedPrograms("whisper"),
+        (mac ? "mac" : "win") + "-" + process.arch,
+      )
+    : packagedPrograms("whisper");
+  const server = new WhisperServer(folder);
   server.incomplete = !server.available();
   // From source, people may not have built it. An installed app always has it.
   if (server.incomplete && !app.isPackaged) return;
