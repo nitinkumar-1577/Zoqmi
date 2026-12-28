@@ -2571,7 +2571,6 @@ else
         setupActive: !!setup?.active,
         listening: voiceSettings.state.listening,
         liveVoice: !!voice,
-        setupActive: !!setup?.active,
       });
     // Electron denies media requests unless the app explicitly handles them.
     // Only ZOQMI's own wake listener, or the visible bar during an active voice
