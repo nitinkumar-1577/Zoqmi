@@ -104,6 +104,21 @@ jobs:
       - name: Build Windows x64 app
         run: npm run dist:win
 
+      - name: Verify packaged Whisper speech recognition end to end
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $runtime = Join-Path $PWD "dist/win-unpacked/resources/whisper/win-x64"
+          $model = Join-Path $runtime "ggml-base-q5_1.bin"
+          if (!(Test-Path (Join-Path $runtime "whisper-server.exe")) -or !(Test-Path (Join-Path $runtime "LICENSE")) -or !(Test-Path $model)) {
+            throw "The installed app is missing a required Whisper runtime file."
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 $model).Hash.ToLowerInvariant()
+          if ($hash -ne "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898") {
+            throw "The Whisper model in the installed app failed SHA-256 verification."
+          }
+          node -e 'const path = require("node:path"); const { WhisperServer } = require("./app/whisper"); const server = new WhisperServer(path.resolve("dist/win-unpacked/resources/whisper/win-x64"), { timeout: 60000 }); (async () => { try { if (!server.available()) throw new Error("Packaged Whisper files are incomplete"); const url = await server.start(); const response = await fetch(url + "/health"); const health = await response.json(); if (!response.ok || health.status !== "ok") throw new Error("Packaged Whisper server did not become healthy"); console.log("Packaged Whisper server started and completed its warm-up inference."); } finally { server.close(); } })().catch(error => { console.error(error); process.exit(1); });'
+
       - name: Smoke-test NSIS and portable self-update detection
         shell: pwsh
         timeout-minutes: 5
