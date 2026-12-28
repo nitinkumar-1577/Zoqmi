@@ -175,6 +175,7 @@ const pages = {
         prefs.shortcutKeys.join(" ") || tr("Not set"),
         { warn: !prefs.shortcutKeys.length && !prefs.shortcutFixed },
       ),
+      section("agents", tr("External AI agents"), tr(prefs.mcpEnabled ? "Enabled" : "Off")),
       prefs.platform !== "linux" &&
         row(
           tr("Show ZOQMI in"),
