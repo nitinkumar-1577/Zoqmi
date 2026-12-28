@@ -60,7 +60,7 @@ jobs:
             throw "Speaker model size verification failed."
           }
 
-      - name: Build pinned local Whisper server and model
+      - name: Build pinned local Whisper and On this PC servers
         run: npm run servers
 
       - name: Check changed JavaScript syntax
@@ -73,6 +73,8 @@ jobs:
           node --check app/speech.js
           node --check scripts/build-whisper.js
           node --check scripts/smoke-whisper.js
+          node --check scripts/build-llama.js
+          node --check scripts/smoke-llama.js
 
       - name: Run tests
         run: npm test
@@ -84,6 +86,9 @@ jobs:
 
       - name: Verify packaged Whisper server and model
         run: npm run test:whisper -- "dist/win-unpacked/resources/whisper"
+
+      - name: Verify packaged On this PC server
+        run: npm run test:llama -- "dist/win-unpacked/resources/llama"
 
       - name: Create portable ZIP
         shell: pwsh
