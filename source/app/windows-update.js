@@ -100,7 +100,7 @@ function installerScript({ installer, installDir, appExe, pid }) {
     "$cfg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + payload + "')) | ConvertFrom-Json",
     "try {",
     "  while (Get-Process -Id ([int]$cfg.pid) -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }",
-    "  $dirArg = '/D=\"' + [string]$cfg.installDir + '\"'",
+    "  $dirArg = '/D=' + [string]$cfg.installDir",
     "  $result = Start-Process -FilePath ([string]$cfg.installer) -ArgumentList @('/S', $dirArg) -Wait -PassThru",
     "  if ($result.ExitCode -ne 0) { Start-Process -FilePath ([string]$cfg.installer) -ArgumentList @($dirArg) -Wait }",
     "} catch {",
