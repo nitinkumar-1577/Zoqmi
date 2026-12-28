@@ -185,7 +185,7 @@ class Updates {
       redirect: "error",
       signal: AbortSignal.timeout(12000),
     });
-    if (!response.ok) throw Error("Cannot reach GitHub Releases.");
+    if (!response.ok) throw Error("GitHub Releases returned HTTP " + response.status + ".");
     return findUpdate(
       await response.json(),
       this.current,
@@ -201,8 +201,8 @@ class Updates {
     });
     return !!action && accepted === true;
   }
-  // A daily check is quiet: it downloads the update and leaves an offer.
-  // Someone who asks while that runs joins it instead of starting another.
+  // Scheduled checks may download quietly. A manual Check now means the
+  // person explicitly requested the update, so download and install it in one flow.
   async check(manual = true) {
     if (this.checking) {
       if (!manual || !this.quiet) return;
@@ -228,7 +228,6 @@ class Updates {
         }
         if (this.quiet) return this.propose(update);
       }
-      // This answer replaces an offer that’s still waiting.
       this.offer = null;
       if (!update) {
         await this.confirm(
@@ -240,48 +239,48 @@ class Updates {
         );
         return;
       }
+      const canInstall =
+        this.app.isPackaged &&
+        update.automatic &&
+        this.installs() &&
+        (this.platform !== "linux" || !!process.env.APPIMAGE);
+      if (!canInstall) {
+        if (!this.ready) {
+          if (
+            await this.confirm(
+              this.tr("ZOQMI {version} is available", { version: update.version }),
+              this.tr(
+                "Current version {version}. This installation cannot update itself. Open the release page to get the compatible installer.",
+                { version: this.current },
+              ),
+              "View release",
+            )
+          )
+            await this.page(update);
+        }
+        return;
+      }
       if (!this.ready) {
-        const canInstall =
-          this.app.isPackaged &&
-          update.automatic &&
-          (this.platform !== "linux" || !!process.env.APPIMAGE);
-        const accept = await this.confirm(
-          this.tr("ZOQMI {version} is available", {
-            version: update.version,
-          }),
-          this.tr(
-            canInstall
-              ? "Current version {version}. Download the update now? You’ll choose when to restart."
-              : "Current version {version}. Open the release page to update this installation manually.",
-            { version: this.current },
-          ),
-          canInstall ? "Download update" : "View release",
-        );
-        if (!accept) return;
-        if (!canInstall) return await this.page(update);
         await this.download(update);
         this.ready = update;
       }
-      if (this.busy())
-        return await this.confirm(
+      if (this.busy()) {
+        await this.confirm(
           this.tr("Update downloaded"),
           this.tr(
-            "Stop what ZOQMI is doing, then check for updates again to restart.",
+            "ZOQMI {version} is downloaded. Stop the active task, then press Check now again to install it.",
+            { version: update.version },
           ),
         );
-      if (
-        await this.confirm(
-          this.tr("ZOQMI {version} is ready", { version: update.version }),
-          this.tr("It restarts in a few seconds and keeps your settings."),
-          "Restart",
-        )
-      ) {
-        // An updater error can clear the download while the dialog is open.
-        if (this.ready !== update) return;
-        await this.restart();
+        return;
       }
-    } catch {
-      if (!this.quiet) await this.failure();
+      // The user's Check now action authorizes the update and restart.
+      // Never restart while a computer-control task is active.
+      if (this.ready !== update) return;
+      await this.restart();
+    } catch (error) {
+      this.lastError = error;
+      if (!this.quiet) await this.failure(error);
     } finally {
       this.checking = false;
       this.getting = null;
@@ -298,13 +297,18 @@ class Updates {
       );
     this.quiet = false;
     this.beforeRestart();
-    this.updater.quitAndInstall();
+    this.updater.quitAndInstall(false, true);
   }
-  async failure() {
+  async failure(error = this.lastError) {
+    const detail = String(error?.message || error || "Unknown updater error")
+      .replace(/[\\r\\n]+/g, " ")
+      .slice(0, 360);
     if (
       await this.confirm(
         this.tr("Couldn’t complete the update"),
-        this.tr("Check your connection or download a release from GitHub."),
+        this.tr("Update failed: {error}. Check your connection and try again, or view releases.", {
+          error: detail,
+        }),
         "View releases",
       )
     )
@@ -332,11 +336,12 @@ class Updates {
         this.report(Math.max(0, Math.min(100, Math.round(percent))));
       });
       // Squirrel can still reject the signature after quitAndInstall is called.
-      engine.on("error", () => {
+      engine.on("error", (error) => {
         if (!this.ready) return;
         this.ready = null;
         if (this.offer) this.propose(null);
-        if (!this.quiet) this.failure().catch(() => {});
+        this.lastError = error;
+        if (!this.quiet) this.failure(error).catch(() => {});
       });
     }
     const engine = this.updater;
