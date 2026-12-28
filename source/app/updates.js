@@ -1,5 +1,10 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const {
+  windowsInstallFolder,
+  downloadWindowsInstaller,
+  scheduleWindowsInstaller,
+} = require("./windows-update");
 const { translate } = require("./i18n");
 const repository = "nitinkumar-1577/Zoqmi";
 const github = "https://github.com/" + repository + "/releases";
@@ -92,7 +97,6 @@ function installsItself({
   platform = process.platform,
   execPath = process.execPath,
   env = process.env,
-  exists = fs.existsSync,
   writable = (folder) => {
     try {
       fs.accessSync(folder, fs.constants.W_OK);
@@ -103,9 +107,9 @@ function installsItself({
   },
 } = {}) {
   if (platform === "darwin")
-    return !/^\/Volumes\/|\/AppTranslocation\//.test(execPath);
+    return !/^\\/Volumes\\/|\\/AppTranslocation\\//.test(execPath);
   if (platform === "win32")
-    return exists(path.join(path.dirname(execPath), "Uninstall ZOQMI.exe"));
+    return !!windowsInstallFolder({ execPath, writable });
   return !!env.APPIMAGE && writable(path.dirname(env.APPIMAGE));
 }
 
@@ -124,6 +128,10 @@ class Updates {
     offered = () => {},
     installs = installsItself,
     engine = () => require("electron-updater").autoUpdater,
+    execPath = process.execPath,
+    downloadWindows = downloadWindowsInstaller,
+    scheduleWindows = scheduleWindowsInstaller,
+    quit = () => app.quit(),
   }) {
     Object.assign(this, {
       tr,
@@ -139,7 +147,12 @@ class Updates {
       progress,
       offered,
       installs,
+      execPath,
+      downloadWindows,
+      scheduleWindows,
+      quit,
     });
+    this.windowsInstaller = null;
     this.offer = null;
     this.current = app.getVersion();
   }
@@ -278,6 +291,20 @@ class Updates {
         this.tr("Stop the session before restarting."),
       );
     this.quiet = false;
+    if (this.platform === "win32") {
+      const installDir = windowsInstallFolder({ execPath: this.execPath });
+      if (!installDir || !this.windowsInstaller)
+        throw Error("The verified installer or writable installation folder is missing.");
+      await this.scheduleWindows({
+        installer: this.windowsInstaller,
+        installDir,
+        appExe: this.execPath,
+        pid: process.pid,
+      });
+      this.beforeRestart();
+      this.quit();
+      return;
+    }
     this.beforeRestart();
     this.updater.quitAndInstall(false, true);
   }
@@ -317,6 +344,7 @@ class Updates {
       engine.on("error", (error) => {
         if (!this.ready) return;
         this.ready = null;
+        this.windowsInstaller = null;
         if (this.offer) this.propose(null);
         this.lastError = error;
         if (!this.quiet) this.failure(error).catch(() => {});
@@ -333,7 +361,20 @@ class Updates {
     verifyManifest(check.updateInfo, update);
     this.getting = update.version;
     this.report(0);
-    await engine.downloadUpdate();
+    if (this.platform === "win32") {
+      const file = check.updateInfo.files.find((entry) => entry?.url === update.file);
+      if (!file?.sha512)
+        throw Error("The release manifest has no SHA-512 for the Windows installer.");
+      this.windowsInstaller = await this.downloadWindows({
+        request: this.request,
+        url: github + "/download/v" + update.version + "/" + update.file,
+        sha512: file.sha512,
+        version: update.version,
+        progress: (percent) => this.report(percent),
+      });
+    } else {
+      await engine.downloadUpdate();
+    }
     this.progress("");
   }
 }
