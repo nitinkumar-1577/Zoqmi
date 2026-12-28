@@ -14,11 +14,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-windows:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     timeout-minutes: 45
     defaults:
       run:
@@ -228,21 +230,36 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ZOQMI-${{ steps.version.outputs.version }}-win-x64-Setup
-          path: source/dist/ZOQMI-${{ steps.version.outputs.version }}-win-x64-Setup.zip
+          path: |
+            source/dist/ZOQMI-${{ steps.version.outputs.version }}-win-x64-Setup.zip
+            source/dist/ZOQMI-${{ steps.version.outputs.version }}-win-x64-Setup.exe
+            source/dist/latest.yml
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create draft GitHub release after main build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  publish-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified Windows release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ZOQMI-${{ needs.build-windows.outputs.version }}-win-x64-Setup
+          path: source/dist
+
+      - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}
+          tag_name: v${{ needs.build-windows.outputs.version }}
           target_commitish: ${{ github.sha }}
-          name: ZOQMI v${{ steps.version.outputs.version }}
+          name: ZOQMI v${{ needs.build-windows.outputs.version }}
           draft: false
           prerelease: false
           generate_release_notes: true
           files: |
-            source/dist/ZOQMI-${{ steps.version.outputs.version }}-win-x64-Setup.zip
-            source/dist/ZOQMI-${{ steps.version.outputs.version }}-win-x64-Setup.exe
+            source/dist/ZOQMI-${{ needs.build-windows.outputs.version }}-win-x64-Setup.zip
+            source/dist/ZOQMI-${{ needs.build-windows.outputs.version }}-win-x64-Setup.exe
             source/dist/latest.yml
