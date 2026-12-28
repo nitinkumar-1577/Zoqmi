@@ -97,6 +97,10 @@
     ],
     "extraResources": [
       {
+        "from": "vendor/whisper",
+        "to": "whisper"
+      },
+      {
         "from": "speaker/speaker.onnx",
         "to": "speaker/speaker.onnx"
       },
