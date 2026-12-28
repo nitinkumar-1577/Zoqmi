@@ -204,6 +204,7 @@ const relaunch =
   !process.argv.some((arg) => arg.startsWith("--ozone-platform="));
 const providerEnv = relaunch ? {} : takeProviderEnvironment(process.env);
 const mac = process.platform === "darwin";
+let directDenoiser = null;
 let mcpBridge;
 let mcpBridgeClosing = false;
 let mcpStartPromise;
@@ -597,7 +598,7 @@ function change(name, value) {
   if (name === "show") applyPresence();
   // These shape a session, so the next request starts a new one.
   if (
-    ["language", "preferences", "speed", "localVoice", "voice", "wakeName", "wakeGate"].includes(name)
+    ["language", "preferences", "speed", "localVoice", "voice", "wakeName", "wakeGate", "voiceLock", "noiseCancel"].includes(name)
   )
     stop();
   refreshSettings();
@@ -640,6 +641,8 @@ function settings() {
     autoContinue: config.autoContinue !== false,
     quickCommands: config.quickCommands !== false,
     noiseCancel: config.noiseCancel !== false,
+    noiseReady: Denoiser.available(),
+    noiseError: Denoiser.why(),
     voiceLock: config.voiceLock === true,
     hasVoiceprint: Array.isArray(config.voiceprint),
     alwaysListen: config.alwaysListen !== false,
@@ -1343,6 +1346,8 @@ function stop(message = "") {
   clearTimeout(idleTimer);
   clearTimeout(escapeTimer);
   cancel();
+  directDenoiser?.close();
+  directDenoiser = null;
   sharing.end();
   live?.close();
   live = null;
@@ -2033,9 +2038,18 @@ ipcMain.on("hide", () => {
 ipcMain.on("audio", (_, bytes) => {
   if (setup?.trial) return setup.audio(bytes);
   if (!voice) return;
+  let audio = bytes;
+  if (directDenoiser?.ready) {
+    try {
+      audio = directDenoiser.process(Buffer.from(bytes));
+    } catch {
+      directDenoiser.close();
+      directDenoiser = null;
+    }
+  }
   // While a question is open, nothing said reaches the AI.
-  if (reviewing()) answer?.audio(bytes);
-  else live?.audio(bytes);
+  if (reviewing()) answer?.audio(audio);
+  else live?.audio(audio);
 });
 ipcMain.handle("voice", async (event, automatic = false) => {
   if (event.sender !== bar?.webContents) return;
@@ -2085,6 +2099,13 @@ async function startListening(requested, automatic) {
   request = "";
   const client = connect();
   if (requested !== epoch) return;
+  directDenoiser?.close();
+  directDenoiser = null;
+  if (hearsDirectly() && config.noiseCancel !== false) {
+    const cleaner = new Denoiser(client.rate || 24000);
+    if (cleaner.ready) directDenoiser = cleaner;
+    else cleaner.close();
+  }
   if (!client.speech?.recognize) numbers.clear();
   if (client.voiceReady) {
     watchEscape();
