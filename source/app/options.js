@@ -11,6 +11,7 @@ const options = {
   slow: flag,
   shareControls: flag,
   automaticUpdates: flag,
+  mcpEnabled: flag,
   reviewMode: (value) => ["matters", "all", "never"].includes(value),
   speed: (value) => ["", "priority", "ultrafast"].includes(value),
   pointerMode: (value) => value === pointerMode(value),
