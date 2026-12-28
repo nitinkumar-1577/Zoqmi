@@ -8,9 +8,7 @@ on:
       - ".github/workflows/windows-release-build.yml"
   push:
     branches: [main]
-    paths:
-      - "source/**"
-      - ".github/workflows/windows-release-build.yml"
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -34,6 +32,16 @@ jobs:
           cache: npm
           cache-dependency-path: source/package.json
 
+      - name: Read and validate release version
+        id: meta
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          if ("${{ github.ref_type }}" -eq "tag" -and "${{ github.ref_name }}" -ne "v$version") {
+            throw "Git tag must match source/package.json version (expected v$version)."
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
@@ -50,7 +58,8 @@ jobs:
           if (!(Test-Path (Join-Path $app "ZOQMI.exe"))) {
             throw "Expected ZOQMI.exe was not produced."
           }
-          $zip = Join-Path $PWD "dist/ZOQMI-1.1.1-win-x64-Setup.zip"
+          $version = node -p "require('./package.json').version"
+          $zip = Join-Path $PWD "dist/ZOQMI-$version-win-x64-Setup.zip"
           Compress-Archive -Path (Join-Path $app "*") -DestinationPath $zip -CompressionLevel Optimal
           if (!(Test-Path $zip) -or (Get-Item $zip).Length -lt 1MB) {
             throw "The Windows ZIP is missing or unexpectedly small."
@@ -59,22 +68,22 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ZOQMI-1.1.1-win-x64-Setup
-          path: source/dist/ZOQMI-1.1.1-win-x64-Setup.zip
+          name: ZOQMI-${{ steps.meta.outputs.version }}-win-x64-Setup
+          path: source/dist/ZOQMI-${{ steps.meta.outputs.version }}-win-x64-Setup.zip
           if-no-files-found: error
           retention-days: 30
 
-      - name: Create draft GitHub release after main build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Publish GitHub release for a version tag
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.1
+          tag_name: ${{ github.ref_name }}
           target_commitish: ${{ github.sha }}
-          name: ZOQMI v1.1.1
+          name: ZOQMI v${{ steps.meta.outputs.version }}
           draft: false
           prerelease: false
           generate_release_notes: true
           files: |
-            source/dist/ZOQMI-1.1.1-win-x64-Setup.zip
-            source/dist/ZOQMI-1.1.1-win-x64-Setup.exe
+            source/dist/ZOQMI-${{ steps.meta.outputs.version }}-win-x64-Setup.zip
+            source/dist/ZOQMI-${{ steps.meta.outputs.version }}-win-x64-Setup.exe
             source/dist/latest.yml
