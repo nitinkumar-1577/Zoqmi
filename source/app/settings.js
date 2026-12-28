@@ -486,7 +486,16 @@ const pages = {
         tr("Allow external AI agents"),
         tr("Connect tools such as Codex or Claude Code to ZOQMI on this computer."),
         prefs.mcpEnabled,
-        attempt((on) => sky.invoke("mcp", on).then(applyPrefs)),
+        attempt((on) => {
+          if (
+            on &&
+            !window.confirm(
+              tr("External AI agent software on this computer will be able to send commands through ZOQMI. Normal approval checks still apply. Continue?"),
+            )
+          )
+            return applyPrefs(prefs);
+          return sky.invoke("mcp", on).then(applyPrefs);
+        }),
       ),
       prefs.mcpEnabled &&
         two(btn("sec", tr("Show connection file"), () => sky.invoke("mcpFile").catch(fail))),
