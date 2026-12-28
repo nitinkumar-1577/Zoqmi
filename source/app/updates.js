@@ -318,7 +318,8 @@ class Updates {
         if (!this.ready) return;
         this.ready = null;
         if (this.offer) this.propose(null);
-        this.lastError = error;\n        if (!this.quiet) this.failure(error).catch(() => {});
+        this.lastError = error;
+        if (!this.quiet) this.failure(error).catch(() => {});
       });
     }
     const engine = this.updater;
