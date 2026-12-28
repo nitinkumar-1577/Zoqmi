@@ -116,31 +116,16 @@ function normalizeShortcut(value) {
   const aliases = Object.entries(aliasKeys).sort(
     ([a], [b]) => b.length - a.length,
   );
-  for (const [alias, key] of aliases) {
-    const escaped = alias.replace(/[.*+?^{}()|[\]\\]/g, "\\function normalizeShortcut(value) {
-  return value
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim()
+  for (const [alias, key] of aliases)
+    if (alias.includes(" ")) text = text.split(alias).join(key);
+  const parts = text
     .replace(/\s*\+\s*/g, "+")
-    .split("+")
-    .map((part) => (Object.hasOwn(aliasKeys, part) ? aliasKeys[part] : part))
-    .join("+");
-}
-");
-    text = text.replace(
-      new RegExp("(^|\\s)" + escaped + "(?=\\s|$)", "g"),
-      (_, prefix) => prefix + key,
-    );
-  }
-  // Spoken chords use spaces ("press command A"); typed chords may use +.
-  if (!text.includes("+") && /^(?:primary|ctrl|alt|shift|meta)\\s/.test(text))
-    text = text.replace(/\\s+/g, "+");
-  return text
-    .replace(/\\s*\\+\\s*/g, "+")
-    .split("+")
-    .map((part) => (Object.hasOwn(aliasKeys, part) ? aliasKeys[part] : part))
-    .join("+");
+    .split(/[+ ]/)
+    .filter(Boolean)
+    .map((part) => (Object.hasOwn(aliasKeys, part) ? aliasKeys[part] : part));
+  const modifiers = new Set(["primary", "ctrl", "alt", "shift", "meta"]);
+  if (parts.some((part) => modifiers.has(part))) return parts.join("+");
+  return parts.join(" ");
 }
 
 // Workflows also accept these prefixes but their values are case-sensitive.
