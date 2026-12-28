@@ -11,7 +11,8 @@ const here = () =>
   );
 const set = async (name, value) =>
   applyPrefs(await sky.invoke("set", name, value));
-// Run something from a page and show its problem there, not over it.
+
+ // Run something from a page and show its problem there, not over it.
 const attempt = (fn) => async (value) => {
   $("settings").querySelector(".problem")?.remove();
   try {
@@ -596,11 +597,24 @@ const pages = {
     sky
       .invoke("voiceInfo")
       .then((state) => {
-        info.textContent = state.available
-          ? tr("Voice matching is ready.")
-          : tr("Voice matching isn’t available on this computer, so everyone’s voice is used.");
+        const notes = [
+          state.available
+            ? tr("Voice matching is ready.")
+            : tr("Voice matching is unavailable: {reason}", {
+                reason: state.reason || tr("the required voice model or runtime is missing"),
+              }),
+          state.noiseAvailable
+            ? tr("Noise reduction is ready.")
+            : tr("Extra noise reduction is unavailable; your microphone’s built-in noise suppression remains on."),
+          state.voiceLockSupported
+            ? ""
+            : tr("Only my voice requires speech to be transcribed on this computer. The current live-audio mode sends sound directly to the AI."),
+        ];
+        info.textContent = notes.filter(Boolean).join(" ");
       })
-      .catch(() => {});
+      .catch((error) => {
+        info.textContent = tr(reason(error));
+      });
     // Records three short clips from the microphone and sends them to be learned.
     const teach = async () => {
       status.textContent = "";
@@ -616,7 +630,7 @@ const pages = {
           await new Promise((resolve) => setTimeout(resolve, 700));
         }
         status.textContent = sentence;
-        clips.push(await recordClip(6000));
+        clips.push(await recordVoiceClip(6000, prefs?.noiseCancel !== false));
       }
       status.textContent = tr("Learning your voice…");
       await sky.invoke("enrollVoice", clips);
@@ -661,11 +675,15 @@ const pages = {
       ),
       toggles(
         tr("Only listen to my voice"),
-        prefs.hasVoiceprint
-          ? tr("Other people’s voices are ignored. Turn off to listen to everyone.")
-          : tr("Teach it your voice first, below."),
+        prefs.hears === "ai"
+          ? tr("Switch to speech-to-text on this computer first; live audio is sent directly to the AI.")
+          : prefs.hasVoiceprint
+            ? tr("Other people’s voices are ignored. Turn off to listen to everyone.")
+            : tr("Teach it your voice first, below."),
         prefs.voiceLock && prefs.hasVoiceprint,
         attempt(async (on) => {
+          if (on && prefs.hears === "ai")
+            throw Error(tr("Only my voice requires speech to be transcribed on this computer."));
           if (on && !prefs.hasVoiceprint) throw Error(tr("Teach it your voice first, below."));
           await set("voiceLock", on);
         }),

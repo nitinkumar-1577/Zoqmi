@@ -59,11 +59,27 @@ function fit() {
   panel.style.width = width + "px";
   const height = panel.offsetHeight;
   if (!height) return;
-  resize(Math.max(width, size.width), Math.max(height, size.height));
+  const growWidth = Math.max(width, size.width);
+  const growHeight = Math.max(height, size.height);
+  resize(growWidth, growHeight);
   clearTimeout(shrink);
-  shrink = setTimeout(() => resize(width, panel.offsetHeight || height), 430);
+  if (width < growWidth || height < growHeight) {
+    shrink = setTimeout(() => {
+      shrink = null;
+      resize(width, panel.offsetHeight || height);
+    }, 430);
+  } else shrink = null;
 }
-new ResizeObserver(fit).observe(panel);
+// Coalesce layout notifications into one fit per frame to avoid resize jitter.
+let fitQueued = false;
+new ResizeObserver(() => {
+  if (fitQueued) return;
+  fitQueued = true;
+  requestAnimationFrame(() => {
+    fitQueued = false;
+    fit();
+  });
+}).observe(panel);
 // Long pages scroll inside the sheet, so the bar stays in reach.
 function setRoom() {
   const room = Math.max(160, (screen.availHeight || 800) - 24);
@@ -332,7 +348,7 @@ async function startVoice(automatic) {
     audio: {
       channelCount: 1,
       echoCancellation: true,
-      noiseSuppression: true,
+      noiseSuppression: prefs?.noiseCancel !== false,
       autoGainControl: true,
     },
   });

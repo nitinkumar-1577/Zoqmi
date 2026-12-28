@@ -112,14 +112,20 @@ const aliasKeys = {
 // "+delete", "ctrl++a" and "ctrl+enter+" instead of dropping them. A literal
 // plus stays unsupported: unshifted "=" types "=" on a US layout.
 function normalizeShortcut(value) {
-  return value
-    .toLowerCase()
-    .replace(/\s+/g, " ")
-    .trim()
+  let text = value.toLowerCase().replace(/\s+/g, " ").trim();
+  const aliases = Object.entries(aliasKeys).sort(
+    ([a], [b]) => b.length - a.length,
+  );
+  for (const [alias, key] of aliases)
+    if (alias.includes(" ")) text = text.split(alias).join(key);
+  const parts = text
     .replace(/\s*\+\s*/g, "+")
-    .split("+")
-    .map((part) => (Object.hasOwn(aliasKeys, part) ? aliasKeys[part] : part))
-    .join("+");
+    .split(/[+ ]/)
+    .filter(Boolean)
+    .map((part) => (Object.hasOwn(aliasKeys, part) ? aliasKeys[part] : part));
+  const modifiers = new Set(["primary", "ctrl", "alt", "shift", "meta"]);
+  if (parts.some((part) => modifiers.has(part))) return parts.join("+");
+  return parts.join(" ");
 }
 
 // Workflows also accept these prefixes but their values are case-sensitive.

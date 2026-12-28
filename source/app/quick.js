@@ -143,7 +143,7 @@ function parse(input, now = new Date()) {
   // Search the web / YouTube
   let m = /^(?:youtube|यूट्यूब)(?: par| pe| me| पर| में| पे)? (.+?)(?: (?:chalao|play|search|dhundo|khojo|चलाओ|सर्च|खोजो))?$/.exec(text);
   if (m && !openVerbs.has(m[1])) return { kind: "system", name: "open", arg: "https://www.youtube.com/results?search_query=" + encodeURIComponent(m[1]) };
-  m = /^(?:google|search|search for|dhundo|khojo|dhoondo|सर्च|खोजो|ढूंढो|ढूँढो|गूगल) (.+)$/.exec(text) ||
+  m = /^(?:search for|google|search|dhundo|khojo|dhoondo|सर्च|खोजो|ढूंढो|ढूँढो|गूगल) (.+)$/.exec(text) ||
     /^(.+?) (?:search|google|dhundo|khojo|dhoondo|सर्च|खोजो|ढूंढो|ढूँढो)$/.exec(text);
   if (m && m[1].length >= 2 && !has(["on", "in"])) return { kind: "system", name: "open", arg: "https://www.google.com/search?q=" + encodeURIComponent(m[1]) };
 

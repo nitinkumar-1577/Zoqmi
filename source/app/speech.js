@@ -30,6 +30,36 @@ function isLoud(data, floor) {
     floor === undefined ? 380 : Math.min(700, Math.max(110, floor * 2.6));
   return level(data) > limit;
 }
+const audible = 380 ** 2;
+function power(data, ceiling = Infinity) {
+  let sum = 0;
+  for (let i = 0; i < data.length; i += 2)
+    sum += Math.min(data.readInt16LE(i) ** 2, ceiling);
+  return sum / Math.max(1, data.length / 2);
+}
+// Adaptive room-noise floor, based on OpenSky's current speech detector. It
+// ignores steady fans/hiss without raising the threshold for every brief click.
+class Room {
+  levels = [];
+  floor = 0;
+  limit = audible;
+  loud(data, limitPeaks) {
+    const current = power(data);
+    this.levels.push(current);
+    if (this.levels.length > 150) {
+      this.levels.shift();
+      this.floor = this.levels.toSorted((a, b) => a - b)[7];
+      this.limit = Math.max(
+        audible,
+        Math.min(
+          this.floor * 3 ** 2,
+          Math.max(4096 ** 2, this.floor * 1.7 ** 2),
+        ),
+      );
+    }
+    return (limitPeaks ? power(data, this.limit * 4 ** 2) : current) > this.limit;
+  }
+}
 // Quiet recordings are hard for Whisper. Raise them to a healthy level before
 // recognition, never more than 12x and never into clipping.
 function boost(data) {
@@ -58,8 +88,7 @@ function noTranscript(client) {
 class Speech {
   constructor(start, submit, prepare, rate = 24000) {
     this.rate = rate;
-    // Running estimate of the background level, learned while nobody speaks.
-    this.floor = 60;
+    this.room = new Room();
     this.cleaner = null;
     this.pauseBlocks = 18;
     this.prepare = prepare;
@@ -81,10 +110,16 @@ class Speech {
     this.partialRequest = null;
   }
   startPartial() {
-    if (!this.onPartial || this.parts.length < 12 || this.parts.length > 150)
+    if (
+      !this.onPartial ||
+      this.parts.length < 12 ||
+      this.parts.length > 150 ||
+      this.previewSlow
+    )
       return;
     const controller = new AbortController();
     const request = { controller };
+    const started = performance.now();
     this.partialRequest = request;
     this.recognize(
       wave(boost(Buffer.concat(this.parts)), this.rate),
@@ -96,6 +131,9 @@ class Speech {
       })
       .catch(() => {})
       .finally(() => {
+        // Slow previews compete with the final recognition on modest PCs.
+        // Skip further guesses for this utterance; the final clip is still read.
+        if (performance.now() - started >= 300) this.previewSlow = true;
         if (this.partialRequest === request) this.partialRequest = null;
       });
   }
@@ -111,12 +149,18 @@ class Speech {
   reset() {
     this.discardTranscript();
     this.discardPartial();
+    this.previewSlow = false;
     this.partialBlocks = 0;
     this.attempts = 0;
     this.parts = [];
     this.loud = 0;
     this.quiet = 0;
     this.active = false;
+  }
+  close() {
+    this.reset();
+    this.cleaner?.close();
+    this.cleaner = null;
   }
   // Strong noise cancellation (RNNoise), when it is switched on and available.
   clean(data) {
@@ -128,11 +172,7 @@ class Speech {
     const incoming = Buffer.from(bytes);
     if (incoming.length !== this.rate / 25) return;
     const data = this.clean(incoming);
-    const loud = isLoud(data, this.floor);
-    if (!this.active && !loud) {
-      const heard = level(data);
-      this.floor = Math.min(400, Math.max(20, this.floor * 0.97 + heard * 0.03));
-    }
+    const loud = this.room.loud(data, !this.active && !!this.recognize);
     this.parts.push(data);
     if (!this.active) {
       if (this.parts.length > 14) this.parts.shift();
@@ -189,4 +229,4 @@ class Speech {
     }
   }
 }
-module.exports = { Speech, wave, isLoud, level, boost, noTranscript };
+module.exports = { Speech, wave, isLoud, level, power, Room, boost, noTranscript };

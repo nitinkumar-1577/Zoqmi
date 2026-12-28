@@ -58,6 +58,7 @@ const voiceSettings = require("./voice");
 const speaker = require("./speaker");
 const { Denoiser } = require("./denoise");
 const { boost, Speech } = require("./speech");
+const { createLocalVoiceClient } = require("./local-voice");
 const MiniCPM = require("./minicpm");
 const { Vercel, CustomGateway, gatewayModels } = require("./vercel");
 const { DeepSeek, deepseekModels } = require("./deepseek");
@@ -587,6 +588,14 @@ function write(next) {
 }
 // The text of a setting's window never decides more than that setting.
 function change(name, value) {
+  if (name === "voiceLock" && value === true) {
+    if (!Array.isArray(config.voiceprint) || config.voiceprint.length !== 256 || !config.voiceprint.every(Number.isFinite))
+      throw Error("Teach your voice before turning on voice matching.");
+    if (!speaker.available())
+      throw Error("Voice matching is unavailable: " + speaker.why());
+    if (hearsDirectly())
+      throw Error("Only my voice requires speech to be transcribed on this computer. Switch off live audio first.");
+  }
   const next = setOption(config, name, name === "wakeName" ? wake.cleanName(value) : value);
   if (name === "autoListen" && value && config.voice === false)
     throw Error("Turn on Voice first.");
@@ -641,7 +650,7 @@ function settings() {
     quickCommands: config.quickCommands !== false,
     noiseCancel: config.noiseCancel !== false,
     voiceLock: config.voiceLock === true,
-    hasVoiceprint: Array.isArray(config.voiceprint),
+    hasVoiceprint: Array.isArray(config.voiceprint) && config.voiceprint.length === 256 && config.voiceprint.every(Number.isFinite),
     alwaysListen: config.alwaysListen !== false,
     voiceMatch: ["easy", "normal", "strict"].includes(config.voiceMatch) ? config.voiceMatch : "normal",
     slow: !!config.slow,
@@ -674,7 +683,9 @@ function settings() {
   };
 }
 function hearsDirectly() {
+  if (!configured()) return false;
   const id = provider();
+  if (slots[id] && id !== "custom" && !apiKey()) return false;
   return (
     isLive(id) ||
     (id === "openrouter" && !!config.routerAudio) ||
@@ -848,7 +859,24 @@ ipcMain.on("listen:failed", (event) => {
   if (!listenerWin || event.sender !== listenerWin.webContents) return;
   listenerOn = false;
 });
-handle("voiceInfo", () => ({ available: speaker.available(), reason: speaker.why() }));
+handle("voiceInfo", () => {
+  let noiseAvailable = false;
+  let cleaner;
+  try {
+    cleaner = new Denoiser(16000);
+    noiseAvailable = cleaner.ready;
+  } catch (error) {
+    console.warn("[ZOQMI noise reduction]", error);
+  } finally {
+    cleaner?.close();
+  }
+  return {
+    available: speaker.available(),
+    reason: speaker.why(),
+    noiseAvailable,
+    voiceLockSupported: !hearsDirectly(),
+  };
+});
 // Prepare a recording the same way live speech is prepared, so the voice print matches.
 function preparedClip(pcm) {
   let audio = pcm.subarray(0, pcm.length - (pcm.length % 640));
@@ -1879,20 +1907,34 @@ let chosen = "";
 function configured() {
   return Boolean(config.provider || availableKey(config, providerEnv));
 }
+function localVoiceClient() {
+  return createLocalVoiceClient({
+    ready: () => ready("whisper", fetch),
+    transcribe: (audio, signal) =>
+      transcribe(audio, fetch, signal, languageCode(config.language), tr),
+    run,
+    ui,
+    finish,
+    fail: (message) => stop(message),
+    tr,
+  });
+}
 function connect() {
   if (waylandOnly) throw Error(tr(localOnlyMessage));
-  if (!configured())
-    throw Error(
-      tr(
-        "Choose a connection in Settings and save before sharing your screen.",
-      ),
-    );
+  if (!configured()) {
+    if (live) return live;
+    clearTimeout(idleTimer);
+    return (live = localVoiceClient());
+  }
   clearTimeout(idleTimer);
   if (live) return live;
   const mode = provider();
   const key = apiKey();
-  if (slots[mode] && mode !== "custom" && !key)
-    throw Error("Check your " + serviceName(mode) + " API key.");
+  if (slots[mode] && mode !== "custom" && !key) {
+    // Local Whisper can still recognize local commands when the selected
+    // provider has no key. Non-local requests are sent to Settings by run().
+    return (live = localVoiceClient());
+  }
   const Client = {
     chatgpt: Subscription,
     openai: OpenAI,
@@ -2062,9 +2104,11 @@ ipcMain.handle("voice", async (event, automatic = false) => {
 async function startListening(requested, automatic) {
   if (waylandOnly) throw Error(localOnlyMessage);
   if (config.voice === false) return;
-  if (!configured()) {
-    setup.open("ai");
-    return;
+  if (config.voiceLock === true) {
+    if (!Array.isArray(config.voiceprint) || config.voiceprint.length !== 256 || !config.voiceprint.every(Number.isFinite) || !speaker.available())
+      throw Error("Only my voice is enabled, but voice matching is unavailable. Check Assistant and voice settings.");
+    if (hearsDirectly())
+      throw Error("Only my voice cannot filter a live audio connection. Switch to speech-to-text on this computer first.");
   }
   if (!hearsDirectly() && !whisperLanguage(config.language))
     throw Error(
@@ -2329,7 +2373,13 @@ async function run(input) {
   const saved = isWorkflow(input);
   // File operations stay local on GNOME. Replay still requests sharing.
   const localWorkflow = driver.gnome && saved && managesWorkflows(input);
-  if (!saved && !step && !configured() && !target) {
+  if (
+    !saved &&
+    !step &&
+    (!configured() || (slots[provider()] && provider() !== "custom" && !apiKey())) &&
+    !target
+  ) {
+    if (voice) stop();
     ui("draft", input);
     setup.open("ai");
     return;
@@ -2389,8 +2439,10 @@ async function run(input) {
         return;
       }
       if (token !== epoch) return;
-      if (!configured()) {
-        finish(tr("Couldn’t find that on your screen."), "reply");
+      if (!configured() || (slots[provider()] && provider() !== "custom" && !apiKey())) {
+        if (voice) stop();
+        ui("draft", input);
+        setup.open("ai");
         return;
       }
       const client = connect();

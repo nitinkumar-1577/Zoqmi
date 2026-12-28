@@ -43,11 +43,56 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Download and verify local speaker model
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path speaker | Out-Null
+          $model = Join-Path $PWD "speaker/speaker.onnx"
+          $url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx"
+          Invoke-WebRequest -Uri $url -OutFile $model
+          $hash = (Get-FileHash -Algorithm SHA256 $model).Hash.ToLowerInvariant()
+          if ($hash -ne "6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8") {
+            throw "Speaker model SHA-256 verification failed."
+          }
+          if ((Get-Item $model).Length -lt 25000000) {
+            throw "Speaker model is missing or unexpectedly small."
+          }
+
+      - name: Verify speaker runtime
+        run: node -e 'const s = require("sherpa-onnx-node"); if (typeof s.SpeakerEmbeddingExtractor !== "function") throw new Error("SpeakerEmbeddingExtractor is unavailable");'
+
+      - name: Smoke-test speaker model inference
+        shell: pwsh
+        run: |
+          node -e 'const { SpeakerEmbeddingExtractor } = require("sherpa-onnx-node"); const e = new SpeakerEmbeddingExtractor({ model: "speaker/speaker.onnx", numThreads: 1, debug: false, provider: "cpu" }); const s = e.createStream(); const samples = Float32Array.from({ length: 48000 }, (_, i) => 0.01 * Math.sin(2 * Math.PI * 220 * i / 16000)); s.acceptWaveform({ sampleRate: 16000, samples }); if (!e.isReady(s)) throw new Error("Speaker model did not accept a three-second clip"); const v = Array.from(e.compute(s)); if (v.length !== 256 || !v.every(Number.isFinite)) throw new Error("Speaker model returned an invalid embedding");'
+
+      - name: Verify ZOQMI speaker wrapper
+        shell: pwsh
+        run: |
+          node -e 'const s = require("./app/speaker"); if (!s.available()) throw new Error(s.why()); const pcm = Buffer.alloc(96000); for (let i = 0; i < 48000; i++) pcm.writeInt16LE(Math.round(327 * Math.sin(2 * Math.PI * 220 * i / 16000)), i * 2); const p = s.embed(pcm); if (!p || p.length !== 256) throw new Error("ZOQMI could not embed speaker audio"); if (!s.matches(pcm, p, 0.5)) throw new Error("ZOQMI could not verify its own speaker embedding");'
+
       - name: Run tests
         run: npm test
 
       - name: Build Windows x64 app
         run: npm run dist:win
+
+      - name: Verify packaged speaker model
+        shell: pwsh
+        run: |
+          $model = Join-Path $PWD "dist/win-unpacked/resources/speaker/speaker.onnx"
+          if (!(Test-Path $model)) {
+            throw "The speaker model is missing from the installed app."
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 $model).Hash.ToLowerInvariant()
+          if ($hash -ne "6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8") {
+            throw "The packaged speaker model failed SHA-256 verification."
+          }
+
+      - name: Verify speaker runtime is inside the app archive
+        shell: pwsh
+        run: |
+          node -e 'const { listPackage } = require("@electron/asar"); Promise.resolve(listPackage("dist/win-unpacked/resources/app.asar")).then(files => { const hits = files.filter(file => file.toLowerCase().includes("sherpa-onnx-node")); console.log(hits.join("\n")); if (!hits.length) throw new Error("sherpa-onnx-node is missing from app.asar"); }).catch(error => { console.error(error); process.exit(1); });'
 
       - name: Create portable ZIP
         shell: pwsh
