@@ -34,6 +34,7 @@ async function downloadWindowsInstaller({
   version,
   tempDir = os.tmpdir(),
   progress = () => {},
+  signal,
 }) {
   if (
     typeof url !== "string" ||
@@ -51,7 +52,7 @@ async function downloadWindowsInstaller({
       "User-Agent": "ZOQMI-Windows-Updater",
     },
     redirect: "follow",
-    signal: AbortSignal.timeout(10 * 60 * 1000),
+    signal: signal || AbortSignal.timeout(10 * 60 * 1000),
   });
   if (!response.ok || !response.body)
     throw Error("GitHub could not provide the Windows installer.");
