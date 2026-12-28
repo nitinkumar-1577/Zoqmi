@@ -609,20 +609,24 @@ const pages = {
         tr("Again for 6 seconds. For example, read a few lines from any page out loud."),
         tr("One more time for 6 seconds. For example, tell me what you plan to do tomorrow."),
       ];
-      const clips = [];
-      for (const sentence of sentences) {
-        for (let count = 3; count > 0; count--) {
-          status.textContent = tr("Get ready… {n}", { n: count });
-          await new Promise((resolve) => setTimeout(resolve, 700));
+      try {
+        const clips = [];
+        for (const sentence of sentences) {
+          for (let count = 3; count > 0; count--) {
+            status.textContent = tr("Get ready… {n}", { n: count });
+            await new Promise((resolve) => setTimeout(resolve, 700));
+          }
+          status.textContent = sentence;
+          clips.push(await recordClip(6000));
         }
-        status.textContent = sentence;
-        clips.push(await recordClip(6000));
+        status.textContent = tr("Learning your voice…");
+        await sky.invoke("enrollVoice", clips);
+        status.textContent = tr("Done. It now listens only to you.");
+        applyPrefs(await sky.invoke("settings"));
+        go("assistant");
+      } catch (error) {
+        status.textContent = tr(error?.message || "Voice training failed. Check the microphone and try again.");
       }
-      status.textContent = tr("Learning your voice…");
-      await sky.invoke("enrollVoice", clips);
-      status.textContent = tr("Done. It now listens only to you.");
-      applyPrefs(await sky.invoke("settings"));
-      go("assistant");
     };
     return [
       field,
@@ -659,13 +663,23 @@ const pages = {
         prefs.noiseCancel,
         attempt((on) => set("noiseCancel", on)),
       ),
+      h("p.tip", { role: "status" },
+        prefs.noiseReady
+          ? tr("Noise cancellation is ready and runs on this computer.")
+          : tr("Noise cancellation is unavailable; microphone audio will pass through unchanged.") +
+            (prefs.noiseError ? " " + prefs.noiseError : "")
+      ),
       toggles(
         tr("Only listen to my voice"),
-        prefs.hasVoiceprint
-          ? tr("Other people’s voices are ignored. Turn off to listen to everyone.")
-          : tr("Teach it your voice first, below."),
+        prefs.hears === "ai"
+          ? tr("Switch speech recognition to this computer before enabling speaker matching.")
+          : prefs.hasVoiceprint
+            ? tr("Other people’s voices are ignored. Turn off to listen to everyone.")
+            : tr("Teach it your voice first, below."),
         prefs.voiceLock && prefs.hasVoiceprint,
         attempt(async (on) => {
+          if (on && prefs.hears === "ai")
+            throw Error(tr("Switch speech recognition to this computer before enabling speaker matching."));
           if (on && !prefs.hasVoiceprint) throw Error(tr("Teach it your voice first, below."));
           await set("voiceLock", on);
         }),
@@ -896,20 +910,21 @@ async function recordClip(milliseconds) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  const context = new AudioContext({ sampleRate: 16000 });
-  const source = context.createMediaStreamSource(stream);
-  const tap = context.createScriptProcessor(4096, 1, 1);
+  let context, source, tap;
   const parts = [];
-  tap.onaudioprocess = (event) => parts.push(new Float32Array(event.inputBuffer.getChannelData(0)));
-  source.connect(tap);
-  tap.connect(context.destination); // stays silent: nothing is written to the output
   try {
+    context = new AudioContext({ sampleRate: 16000 });
+    source = context.createMediaStreamSource(stream);
+    tap = context.createScriptProcessor(4096, 1, 1);
+    tap.onaudioprocess = (event) => parts.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    source.connect(tap);
+    tap.connect(context.destination); // stays silent: nothing is written to the output
     await new Promise((resolve) => setTimeout(resolve, milliseconds));
   } finally {
-    tap.disconnect();
-    source.disconnect();
+    tap?.disconnect();
+    source?.disconnect();
     stream.getTracks().forEach((track) => track.stop());
-    await context.close();
+    await context?.close().catch(() => {});
   }
   const total = parts.reduce((sum, part) => sum + part.length, 0);
   const pcm = new Int16Array(total);

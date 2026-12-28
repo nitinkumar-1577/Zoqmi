@@ -233,10 +233,13 @@ function timeoutError(error, signal, ms, text, tr) {
 }
 const whisperTimeout = 30000;
 async function transcribe(wav, request, signal, language, tr, options = {}) {
-  // "Only my voice": other voices are dropped before any recognition work is done.
-  if (voice.state.lock && voice.state.print) {
+  // "Only my voice" is a privacy boundary: missing models, missing profiles,
+  // malformed audio and too-short clips must never silently pass to Whisper.
+  if (voice.state.lock) {
+    if (!Array.isArray(voice.state.print) || !speaker.available())
+      throw Error("Only my voice is enabled, but speaker recognition is unavailable. Re-teach your voice after repairing the local voice model, or turn this setting off.");
     const pcm = speaker.pcmFromWave(wav);
-    if (pcm && !speaker.matches(pcm, voice.state.print, voice.state.strict)) {
+    if (!pcm || !speaker.matches(pcm, voice.state.print, voice.state.strict)) {
       wake.state.ignored = true;
       return "";
     }

@@ -19,7 +19,7 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: source
@@ -43,11 +43,52 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Download and verify local speaker model
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force speaker | Out-Null
+          $model = Join-Path $PWD "speaker/speaker.onnx"
+          Invoke-WebRequest -Uri "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx" -OutFile $model
+          $actual = (Get-FileHash -Algorithm SHA256 $model).Hash.ToLowerInvariant()
+          $expected = "6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8"
+          if ($actual -ne $expected) {
+            Remove-Item $model -Force
+            throw "Speaker model SHA-256 verification failed."
+          }
+          if ((Get-Item $model).Length -ne 26534404) {
+            Remove-Item $model -Force
+            throw "Speaker model size verification failed."
+          }
+
+      - name: Build pinned local Whisper and On this PC servers
+        run: npm run servers
+
+      - name: Check changed JavaScript syntax
+        run: |
+          node --check app/main.js
+          node --check app/settings.js
+          node --check app/speaker.js
+          node --check app/denoise.js
+          node --check app/local-services.js
+          node --check app/speech.js
+          node --check scripts/build-whisper.js
+          node --check scripts/smoke-whisper.js
+          node --check scripts/build-llama.js
+          node --check scripts/smoke-llama.js
+
       - name: Run tests
         run: npm test
+        env:
+          ZOQMI_REQUIRE_SPEAKER_MODEL: "1"
 
       - name: Build Windows x64 app
         run: npm run dist:win
+
+      - name: Verify packaged Whisper server and model
+        run: npm run test:whisper -- "dist/win-unpacked/resources/whisper"
+
+      - name: Verify packaged On this PC server
+        run: npm run test:llama -- "dist/win-unpacked/resources/llama"
 
       - name: Create portable ZIP
         shell: pwsh
