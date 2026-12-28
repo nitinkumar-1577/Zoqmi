@@ -13,7 +13,7 @@ function configure(next = {}) {
   if (next.listening !== undefined) state.listening = next.listening === true;
   if (next.print !== undefined)
     state.print =
-      Array.isArray(next.print) && next.print.length >= 64 && next.print.every(Number.isFinite)
+      Array.isArray(next.print) && next.print.length === 256 && next.print.every(Number.isFinite)
         ? next.print
         : null;
   if (next.strict !== undefined && Number.isFinite(next.strict))
