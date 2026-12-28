@@ -66,11 +66,13 @@ function average(prints) {
 }
 // Does this clip sound like the enrolled person? Short clips are judged a little less strictly.
 function matches(pcm, print, strict) {
-  if (!Array.isArray(print) || !available()) return true; // nothing to compare with: do not block
+  if (!Array.isArray(print) || !available()) return false; // Fail closed: never accept an unverified speaker
   const seconds = pcm.length / 2 / 16000;
+  if (!Number.isFinite(seconds) || seconds < 0.6) return false;
   const clip = embed(pcm);
-  if (!clip) return true; // too short to judge: let it through
-  return cosine(clip, print) >= (seconds < 1.2 ? strict - 0.08 : strict);
+  if (!clip || clip.length !== print.length) return false;
+  const score = cosine(clip, print);
+  return Number.isFinite(score) && score >= (seconds < 1.2 ? strict - 0.08 : strict);
 }
 // Turns an utterance wave (data: URL, WAV) into 16 kHz mono PCM.
 function pcmFromWave(url) {
@@ -78,6 +80,7 @@ function pcmFromWave(url) {
   if (bytes.length < 48) return null;
   const rate = bytes.readUInt32LE(24);
   const body = bytes.subarray(44);
+  if (!Number.isFinite(rate) || rate < 8000 || rate > 192000 || body.length < 2 || body.length % 2) return null;
   if (rate === 16000) return body;
   // Simple resampling to 16 kHz (straight-line interpolation) for other microphone rates.
   const count = Math.floor((body.length / 2) * (16000 / rate));
