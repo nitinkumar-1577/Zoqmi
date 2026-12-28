@@ -19,7 +19,7 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: source
@@ -60,11 +60,17 @@ jobs:
             throw "Speaker model size verification failed."
           }
 
+      - name: Build pinned local Whisper server and model
+        run: npm run servers
+
       - name: Run tests
         run: npm test
 
       - name: Build Windows x64 app
         run: npm run dist:win
+
+      - name: Verify packaged Whisper server and model
+        run: npm run test:whisper -- "dist/win-unpacked/resources/whisper"
 
       - name: Create portable ZIP
         shell: pwsh
