@@ -369,9 +369,19 @@ async function startVoice(automatic) {
   // Even complete silence produces a block every 20 ms. Start the deadline
   // after permission is granted, and avoid scheduling a timer per block.
   let lastBlock = performance.now();
+  let lastSpeech = lastBlock;
   function checkAudio() {
     if (v !== version) return;
-    const remaining = 5000 - (performance.now() - lastBlock);
+    const now = performance.now();
+    const silentFor = 20000 - (now - lastSpeech);
+    if (silentFor <= 0) {
+      // End this active session; the main process resumes the hands-free
+      // wake-word listener, so the next “Hey <name>” can start a new one.
+      sky.send("stop");
+      reset();
+      return;
+    }
+    const remaining = Math.min(5000 - (now - lastBlock), silentFor);
     if (remaining <= 0) return audioFailed();
     audioTimer = setTimeout(checkAudio, remaining);
   }
@@ -390,7 +400,9 @@ async function startVoice(automatic) {
       audioReady = true;
       refresh();
     }
-    wave.set(loudness(data));
+    const level = loudness(data);
+    wave.set(level);
+    if (level > 0.22) lastSpeech = performance.now();
     sky.send("audio", data);
   };
   context
