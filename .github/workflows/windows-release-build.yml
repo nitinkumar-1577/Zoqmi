@@ -58,11 +58,26 @@ jobs:
             throw "Speaker model is missing or unexpectedly small."
           }
 
+      - name: Verify speaker runtime
+        run: node -e 'const s = require("sherpa-onnx-node"); if (typeof s.SpeakerEmbeddingExtractor !== "function") throw new Error("SpeakerEmbeddingExtractor is unavailable");'
+
       - name: Run tests
         run: npm test
 
       - name: Build Windows x64 app
         run: npm run dist:win
+
+      - name: Verify packaged speaker model
+        shell: pwsh
+        run: |
+          $model = Join-Path $PWD "dist/win-unpacked/resources/speaker/speaker.onnx"
+          if (!(Test-Path $model)) {
+            throw "The speaker model is missing from the installed app."
+          }
+          $hash = (Get-FileHash -Algorithm SHA256 $model).Hash.ToLowerInvariant()
+          if ($hash -ne "6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8") {
+            throw "The packaged speaker model failed SHA-256 verification."
+          }
 
       - name: Create portable ZIP
         shell: pwsh
