@@ -1,7 +1,7 @@
 {
   "name": "Zoqmi",
   "productName": "ZOQMI",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "private": true,
   "description": "ZOQMI AI: control your computer by voice or text.",
   "author": "Saad Kamal and Opensky contributors",
@@ -14,7 +14,8 @@
     "ws": "^8.23.2",
     "@modelcontextprotocol/server": "^2.6.0",
     "@modelcontextprotocol/node": "^2.1.3",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "sherpa-onnx-node": "2.0.4"
   },
   "license": "MIT",
   "repository": {
@@ -89,6 +90,12 @@
       {
         "provider": "generic",
         "url": "https://github.com/nitinkumar-1577/Zoqmi/releases/download/"
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "speaker/speaker.onnx",
+        "to": "speaker/speaker.onnx"
       }
     ]
   }
