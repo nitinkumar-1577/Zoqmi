@@ -11,6 +11,77 @@ const here = () =>
   );
 const set = async (name, value) =>
   applyPrefs(await sky.invoke("set", name, value));
+
+ // Capture raw mono PCM16 at exactly 16 kHz; the speaker model and live speech
+ // pipeline both use this format. Keep the microphone open only for this clip.
+async function recordClip(durationMs = 6000) {
+  if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext)
+    throw Error("This window cannot access the microphone. Check microphone permissions.");
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: 1,
+      sampleRate: 16000,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  });
+  let context, source, processor;
+  try {
+    context = new AudioContext({ sampleRate: 16000 });
+    if (context.sampleRate !== 16000)
+      throw Error("The microphone did not provide 16 kHz audio. Try another microphone.");
+    await context.audioWorklet.addModule("audio.js");
+    processor = new AudioWorkletNode(context, "pcm", {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      channelCount: 1,
+    });
+    const chunks = [];
+    let length = 0;
+    processor.port.onmessage = ({ data }) => {
+      if (!(data instanceof ArrayBuffer) || data.byteLength !== 640) return;
+      const chunk = new Uint8Array(data);
+      chunks.push(chunk);
+      length += chunk.length;
+    };
+    source = context.createMediaStreamSource(stream);
+    source.connect(processor);
+    processor.connect(context.destination);
+    await context.resume();
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, durationMs);
+      processor.onprocessorerror = () => {
+        clearTimeout(timer);
+        reject(Error("Microphone recording stopped unexpectedly. Try again."));
+      };
+    });
+    if (stream.getAudioTracks().every((track) => track.readyState !== "live"))
+      throw Error("The microphone disconnected during recording.");
+    if (length < 16000 * 2 * Math.min(3, durationMs / 1000))
+      throw Error("Not enough microphone audio was captured. Check the microphone and try again.");
+    const pcm = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      pcm.set(chunk, offset);
+      offset += chunk.length;
+    }
+    let binary = "";
+    for (let at = 0; at < pcm.length; at += 0x8000)
+      binary += String.fromCharCode(...pcm.subarray(at, at + 0x8000));
+    return btoa(binary);
+  } finally {
+    if (source) {
+      try { source.disconnect(); } catch {}
+    }
+    if (processor) {
+      processor.port.onmessage = null;
+      try { processor.disconnect(); } catch {}
+    }
+    stream.getTracks().forEach((track) => track.stop());
+    if (context && context.state !== "closed") await context.close().catch(() => {});
+  }
+}
 // Run something from a page and show its problem there, not over it.
 const attempt = (fn) => async (value) => {
   $("settings").querySelector(".problem")?.remove();
@@ -596,11 +667,24 @@ const pages = {
     sky
       .invoke("voiceInfo")
       .then((state) => {
-        info.textContent = state.available
-          ? tr("Voice matching is ready.")
-          : tr("Voice matching isn’t available on this computer, so everyone’s voice is used.");
+        const notes = [
+          state.available
+            ? tr("Voice matching is ready.")
+            : tr("Voice matching is unavailable: {reason}", {
+                reason: state.reason || tr("the required voice model or runtime is missing"),
+              }),
+          state.noiseAvailable
+            ? tr("Noise reduction is ready.")
+            : tr("Extra noise reduction is unavailable; your microphone’s built-in noise suppression remains on."),
+          state.voiceLockSupported
+            ? ""
+            : tr("Only my voice requires speech to be transcribed on this computer. The current live-audio mode sends sound directly to the AI."),
+        ];
+        info.textContent = notes.filter(Boolean).join(" ");
       })
-      .catch(() => {});
+      .catch((error) => {
+        info.textContent = tr(reason(error));
+      });
     // Records three short clips from the microphone and sends them to be learned.
     const teach = async () => {
       status.textContent = "";
@@ -661,11 +745,15 @@ const pages = {
       ),
       toggles(
         tr("Only listen to my voice"),
-        prefs.hasVoiceprint
-          ? tr("Other people’s voices are ignored. Turn off to listen to everyone.")
-          : tr("Teach it your voice first, below."),
+        prefs.hears === "ai"
+          ? tr("Switch to speech-to-text on this computer first; live audio is sent directly to the AI.")
+          : prefs.hasVoiceprint
+            ? tr("Other people’s voices are ignored. Turn off to listen to everyone.")
+            : tr("Teach it your voice first, below."),
         prefs.voiceLock && prefs.hasVoiceprint,
         attempt(async (on) => {
+          if (on && prefs.hears === "ai")
+            throw Error(tr("Only my voice requires speech to be transcribed on this computer."));
           if (on && !prefs.hasVoiceprint) throw Error(tr("Teach it your voice first, below."));
           await set("voiceLock", on);
         }),
