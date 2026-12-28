@@ -588,7 +588,7 @@ function write(next) {
 // The text of a setting's window never decides more than that setting.
 function change(name, value) {
   if (name === "voiceLock" && value === true) {
-    if (!Array.isArray(config.voiceprint))
+    if (!Array.isArray(config.voiceprint) || config.voiceprint.length !== 256 || !config.voiceprint.every(Number.isFinite))
       throw Error("Teach your voice before turning on voice matching.");
     if (!speaker.available())
       throw Error("Voice matching is unavailable: " + speaker.why());
@@ -2088,7 +2088,7 @@ async function startListening(requested, automatic) {
   if (waylandOnly) throw Error(localOnlyMessage);
   if (config.voice === false) return;
   if (config.voiceLock === true) {
-    if (!Array.isArray(config.voiceprint) || !speaker.available())
+    if (!Array.isArray(config.voiceprint) || config.voiceprint.length !== 256 || !config.voiceprint.every(Number.isFinite) || !speaker.available())
       throw Error("Only my voice is enabled, but voice matching is unavailable. Check Assistant and voice settings.");
     if (hearsDirectly())
       throw Error("Only my voice cannot filter a live audio connection. Switch to speech-to-text on this computer first.");
