@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const Denoiser = require("./denoise");
+const { Denoiser } = require("./denoise");
 
 test("RNNoise initializes and processes 20 ms mono blocks at supported rates", () => {
   const cleaner = new Denoiser(16000);
