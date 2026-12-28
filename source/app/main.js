@@ -2567,6 +2567,8 @@ else
         mediaType: details?.mediaType,
         listener: listenerWin?.webContents,
         bar: bar?.webContents,
+        setupWindow: setup?.window?.webContents,
+        setupActive: !!setup?.active,
         listening: voiceSettings.state.listening,
         liveVoice: !!voice,
         setupActive: !!setup?.active,
