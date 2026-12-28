@@ -768,7 +768,6 @@ function listenerWanted() {
     voiceSettings.state.listening &&
     !!bar &&
     !bar.isDestroyed() &&
-    !bar.isVisible() &&
     !busy &&
     !voice &&
     !setup?.active
