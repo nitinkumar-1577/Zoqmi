@@ -79,7 +79,6 @@ function find(text, name = state.name) {
   const target = words(name);
   if (!target.length || !heard.length) return 0;
   const goal = skeleton(target.join(""));
-  if (goal.length < 2) return 0;
   const allowed = goal.length >= 6 ? 2 : goal.length >= 3 ? 1 : 0;
   // The name may follow one greeting word ("hey", "ओके") or two ("ok hey").
   for (let start = 0; start <= 2 && start < heard.length; start++) {
