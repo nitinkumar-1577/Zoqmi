@@ -89,6 +89,15 @@ jobs:
             throw "The packaged speaker model failed SHA-256 verification."
           }
 
+      - name: Verify unpacked native speaker module
+        shell: pwsh
+        run: |
+          $nativeRoot = Join-Path $PWD "dist/win-unpacked/resources/app.asar.unpacked/node_modules/sherpa-onnx-node"
+          $native = Get-ChildItem $nativeRoot -Filter "*.node" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (!$native) {
+            throw "The native speaker module was not unpacked into the Windows app."
+          }
+
       - name: Create portable ZIP
         shell: pwsh
         run: |
