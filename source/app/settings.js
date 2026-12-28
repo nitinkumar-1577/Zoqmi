@@ -480,6 +480,22 @@ const pages = {
       two(btn("sec", tr("Change"), () => recordShortcut())),
     ];
   },
+  agents() {
+    return [
+      toggles(
+        tr("Allow external AI agents"),
+        tr("Connect tools such as Codex or Claude Code to ZOQMI on this computer."),
+        prefs.mcpEnabled,
+        attempt((on) => sky.invoke("mcp", on).then(applyPrefs)),
+      ),
+      prefs.mcpEnabled &&
+        two(btn("sec", tr("Show connection file"), () => sky.invoke("mcpFile").catch(fail))),
+      tip(
+        tr("Only local connections are accepted. The private connection file grants control through ZOQMI's normal approval checks. Keep it private."),
+        prefs.mcpEnabled ? "warn" : undefined,
+      ),
+    ];
+  },
   more() {
     return [
       section(
