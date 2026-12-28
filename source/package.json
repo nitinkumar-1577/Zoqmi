@@ -37,7 +37,9 @@
   },
   "scripts": {
     "test": "node --test",
-    "dist:win": "electron-builder --win dir nsis --x64 --publish never"
+    "dist:win": "electron-builder --win dir nsis --x64 --publish never",
+    "servers": "node scripts/build-whisper.js",
+    "test:whisper": "node scripts/smoke-whisper.js"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
@@ -76,7 +78,19 @@
           ]
         }
       ],
-      "icon": "assets/icon.ico"
+      "icon": "assets/icon.ico",
+      "extraResources": [
+        {
+          "from": "vendor/whisper/win-${arch}",
+          "to": "whisper",
+          "filter": [
+            "whisper-server.exe",
+            "whisper-server-compat.exe",
+            "ggml-base-q5_1.bin",
+            "LICENSE"
+          ]
+        }
+      ]
     },
     "artifactName": "ZOQMI-${version}-win-${arch}-Setup.${ext}",
     "nsis": {
