@@ -38,8 +38,9 @@
   "scripts": {
     "test": "node --test",
     "dist:win": "electron-builder --win dir nsis --x64 --publish never",
-    "servers": "node scripts/build-whisper.js",
-    "test:whisper": "node scripts/smoke-whisper.js"
+    "servers": "node scripts/build-whisper.js && node scripts/build-llama.js",
+    "test:whisper": "node scripts/smoke-whisper.js",
+    "test:llama": "node scripts/smoke-llama.js"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
@@ -87,6 +88,14 @@
             "whisper-server.exe",
             "whisper-server-compat.exe",
             "ggml-base-q5_1.bin",
+            "LICENSE"
+          ]
+        },
+        {
+          "from": "vendor/llama/win-${arch}",
+          "to": "llama",
+          "filter": [
+            "llama-server.exe",
             "LICENSE"
           ]
         }
