@@ -118,6 +118,11 @@ class Speech {
     this.quiet = 0;
     this.active = false;
   }
+  close() {
+    this.reset();
+    this.cleaner?.close();
+    this.cleaner = null;
+  }
   // Strong noise cancellation (RNNoise), when it is switched on and available.
   clean(data) {
     if (!voice.state.noise) return data;
