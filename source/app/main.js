@@ -771,6 +771,7 @@ function listenerWanted() {
     !bar.isDestroyed() &&
     !busy &&
     !voice &&
+    !voiceEnrollmentActive &&
     !setup?.active
   );
 }
@@ -903,6 +904,8 @@ handle("voiceEnrollment", (active) => {
   if (active && (!bar || bar.isDestroyed() || !bar.isVisible()))
     throw Error("Open Assistant settings before teaching your voice.");
   voiceEnrollmentActive = active;
+  if (typeof syncListener === "function") syncListener();
+  if (listenerWin && !listenerWin.isDestroyed()) tickListener(false);
   return true;
 });
 handle("enrollVoice", async (clips) => {
