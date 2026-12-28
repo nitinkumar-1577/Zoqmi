@@ -206,6 +206,7 @@ const providerEnv = relaunch ? {} : takeProviderEnvironment(process.env);
 const mac = process.platform === "darwin";
 let mcpBridge;
 let mcpBridgeClosing = false;
+let mcpStartPromise;
 let bar,
   overlay,
   presence,
@@ -618,6 +619,8 @@ function settings() {
     version: app.getVersion(),
     packaged: app.isPackaged,
     automaticUpdates: config.automaticUpdates === true,
+    mcpEnabled: config.mcpEnabled === true,
+    mcpRunning: !!mcpBridge,
     updatesItself: updates.installs(),
     updateProgress,
     provider: connection,
@@ -684,6 +687,39 @@ function refreshSettings() {
   ui("prefs", data);
   setup?.send("prefs", data);
 }
+async function setMcpEnabled(enabled) {
+  if (waylandOnly) throw Error("External AI agents aren't available in this mode.");
+  if (enabled !== true && enabled !== false) throw Error("Choose whether to enable external AI agents.");
+  if (!enabled) {
+    write(setOption(config, "mcpEnabled", false));
+    if (mcpStartPromise) await mcpStartPromise.catch(() => {});
+    const active = mcpBridge;
+    mcpBridge = null;
+    if (active) await active.close();
+    const connectionPath = path.join(app.getPath("userData"), "mcp-connection.json");
+    try { fs.unlinkSync(connectionPath); } catch (error) { if (error.code !== "ENOENT") throw error; }
+    refreshSettings();
+    return settings();
+  }
+  write(setOption(config, "mcpEnabled", true));
+  if (mcpBridge) { refreshSettings(); return settings(); }
+  if (!mcpStartPromise) {
+    mcpStartPromise = startMcpBridge({
+      userDataPath: app.getPath("userData"), run, stop,
+      getState: () => ({ busy, voice, reviewing: reviewing() }),
+    }).then(async (bridge) => {
+      if (config.mcpEnabled !== true || mcpBridgeClosing) { await bridge.close(); return; }
+      mcpBridge = bridge;
+    }).finally(() => { mcpStartPromise = null; });
+  }
+  try { await mcpStartPromise; } catch (error) {
+    if (config.mcpEnabled === true) write(setOption(config, "mcpEnabled", false));
+    refreshSettings();
+    throw Error("ZOQMI could not start the MCP connection: " + error.message);
+  }
+  refreshSettings();
+  return settings();
+}
 // Handlers answer only ZOQMI's own bar and setup window, never a frame
 // inside them.
 const ours = (event) =>
@@ -699,6 +735,14 @@ function handle(name, fn) {
   });
 }
 handle("set", change);
+handle("mcp", (enabled) => setMcpEnabled(enabled));
+handle("mcpFile", () => {
+  if (!mcpBridge || config.mcpEnabled !== true) throw Error("Enable external AI agents first.");
+  const connectionPath = path.join(app.getPath("userData"), "mcp-connection.json");
+  if (!fs.existsSync(connectionPath)) throw Error("The connection file isn't ready yet.");
+  shell.showItemInFolder(connectionPath);
+  return true;
+});
 // ---- Hands-free listening: a hidden page keeps the microphone while the bar is closed ----
 let listenerWin = null;
 let listenerOn = false;
@@ -2584,22 +2628,9 @@ else
       cleanup();
       app.quit();
     });
-    // External agents use the same desktop command path as ZOQMI itself.
-    // The MCP bridge binds only to loopback and requires a private local token.
-    if (!waylandOnly && config.mcpEnabled === true) {
-      startMcpBridge({
-        userDataPath: app.getPath("userData"),
-        run,
-        stop,
-        getState: () => ({ busy, voice, reviewing: reviewing() }),
-      }).then((bridge) => {
-        if (mcpBridgeClosing) return bridge.close();
-        mcpBridge = bridge;
-        console.info("ZOQMI MCP bridge ready at", bridge.endpoint);
-      }).catch((error) => {
-        console.warn("ZOQMI MCP bridge could not start:", error);
-      });
-    }
+    // Restore an explicitly enabled MCP connection on launch.
+    if (!waylandOnly && config.mcpEnabled === true)
+      setMcpEnabled(true).catch((error) => console.warn(error));
   });
 app.on("will-quit", () => {
   cleanup();

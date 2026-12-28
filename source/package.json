@@ -1,7 +1,7 @@
 {
   "name": "Zoqmi",
   "productName": "ZOQMI",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "ZOQMI AI: control your computer by voice or text.",
   "author": "Saad Kamal and Opensky contributors",
@@ -67,9 +67,23 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "assets/icon.ico"
+    },
+    "artifactName": "ZOQMI-${version}-win-${arch}-Setup.${ext}",
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
     }
   }
 }

@@ -175,6 +175,7 @@ const pages = {
         prefs.shortcutKeys.join(" ") || tr("Not set"),
         { warn: !prefs.shortcutKeys.length && !prefs.shortcutFixed },
       ),
+      section("agents", tr("External AI agents"), tr(prefs.mcpEnabled ? "Enabled" : "Off")),
       prefs.platform !== "linux" &&
         row(
           tr("Show ZOQMI in"),
@@ -479,6 +480,31 @@ const pages = {
       two(btn("sec", tr("Change"), () => recordShortcut())),
     ];
   },
+  agents() {
+    return [
+      toggles(
+        tr("Allow external AI agents"),
+        tr("Connect tools such as Codex or Claude Code to ZOQMI on this computer."),
+        prefs.mcpEnabled,
+        attempt((on) => {
+          if (
+            on &&
+            !window.confirm(
+              tr("External AI agent software on this computer will be able to send commands through ZOQMI. Normal approval checks still apply. Continue?"),
+            )
+          )
+            return applyPrefs(prefs);
+          return sky.invoke("mcp", on).then(applyPrefs);
+        }),
+      ),
+      prefs.mcpEnabled &&
+        two(btn("sec", tr("Show connection file"), () => sky.invoke("mcpFile").catch(fail))),
+      tip(
+        tr("Only local connections are accepted. The private connection file grants control through ZOQMI's normal approval checks. Keep it private."),
+        prefs.mcpEnabled ? "warn" : undefined,
+      ),
+    ];
+  },
   more() {
     return [
       section(
@@ -741,6 +767,7 @@ const titles = {
   access: ["Access", "main"],
   shortcut: ["Shortcut", "main"],
   more: ["More", "main"],
+  agents: ["External AI agents", "main"],
   commands: ["What you can say", "more"],
   instructions: ["Instructions", "more"],
   assistant: ["Assistant and voice", "more"],
