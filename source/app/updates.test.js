@@ -144,3 +144,46 @@ test("Windows Restart launches the staged installer helper and quits only after 
     await fs.promises.rm(folder, { recursive: true, force: true });
   }
 });
+
+test("automatic Windows updates hand off the verified installer on app quit", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), "zoqmi-auto-quit-test-"));
+  let handler;
+  let prevented = false;
+  let scheduled;
+  let stopped = false;
+  let quit = false;
+  const app = {
+    isPackaged: true,
+    getVersion: () => "1.1.3",
+    on: (name, callback) => { if (name === "before-quit") handler = callback; },
+  };
+  const updates = new Updates({
+    app,
+    ask: async () => false,
+    shell: { openExternal() {} },
+    busy: () => false,
+    beforeRestart: () => { stopped = true; },
+    platform: "win32",
+    execPath: path.join(folder, "ZOQMI.exe"),
+    scheduleWindows: async (args) => { scheduled = args; },
+    quit: () => { quit = true; },
+  });
+  updates.enabled = true;
+  updates.ready = { version: "1.1.4" };
+  updates.windowsInstaller = path.join(folder, "ZOQMI-1.1.4-win-x64-Setup.exe");
+  try {
+    handler({ preventDefault: () => { prevented = true; } });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(prevented, true);
+    assert.equal(scheduled.installDir, folder);
+    assert.equal(scheduled.installer, updates.windowsInstaller);
+    assert.equal(stopped, true);
+    assert.equal(quit, true);
+    assert.equal(updates.handingOff, true);
+  } finally {
+    await fs.promises.rm(folder, { recursive: true, force: true });
+  }
+});
