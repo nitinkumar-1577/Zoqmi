@@ -12,11 +12,10 @@ const modelDigest =
   "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
 function programs(platform) {
   return platform === "win32"
-    ? ["whisper-server.exe", "whisper-server-compat.exe"]
+    ? ["whisper-server.exe"]
     : ["whisper-server"];
 }
 const files = (platform) => [...programs(platform), model, "LICENSE"];
-const illegalInstruction = 0xc000001d;
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -65,9 +64,6 @@ class PackagedServer {
         failure = error;
         // It already had a full minute. Don't keep someone waiting for three.
         if (error.name === "TimeoutError") break;
-        // This PC can't run the faster build. Stay on the compatible one.
-        if (error.code === illegalInstruction && this.programs.length > 1)
-          this.programs = this.programs.slice(1);
       }
     }
     throw failure ?? Error("ZOQMI is closing.");

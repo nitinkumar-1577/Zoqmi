@@ -1,7 +1,7 @@
 {
   "name": "Zoqmi",
   "productName": "ZOQMI",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "private": true,
   "description": "ZOQMI AI: control your computer by voice or text.",
   "author": "Saad Kamal and Opensky contributors",
@@ -96,6 +96,10 @@
       }
     ],
     "extraResources": [
+      {
+        "from": "vendor/whisper",
+        "to": "whisper"
+      },
       {
         "from": "speaker/speaker.onnx",
         "to": "speaker/speaker.onnx"
