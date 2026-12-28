@@ -185,7 +185,7 @@ class Updates {
       redirect: "error",
       signal: AbortSignal.timeout(12000),
     });
-    if (!response.ok) throw Error("Cannot reach GitHub Releases.");
+    if (!response.ok) throw Error("GitHub Releases returned HTTP " + response.status + ".");
     return findUpdate(
       await response.json(),
       this.current,
@@ -239,7 +239,14 @@ class Updates {
       // A manual Check now is the user's instruction to update.
       const canInstall = this.app.isPackaged && update.automatic &&
         this.installs() && (this.platform !== "linux" || !!process.env.APPIMAGE);
-      if (!canInstall) return await this.page(update);
+      if (!canInstall) {
+        if (await this.confirm(
+          this.tr("ZOQMI {version} is available", { version: update.version }),
+          this.tr("This installation cannot update itself. Open the release page to get the compatible installer."),
+          "View release",
+        )) await this.page(update);
+        return;
+      }
       if (!this.ready) {
         this.progress(this.tr("Downloading ZOQMI {version}…", { version: update.version }));
         await this.download(update);
@@ -272,13 +279,12 @@ class Updates {
       );
     this.quiet = false;
     this.beforeRestart();
-    this.updater.quitAndInstall();
+    this.updater.quitAndInstall(false, true);
   }
   async failure(error) {
     const reason = String(error?.message || error || "Unknown update error")
-      .split("https://").join("")
-      .split("http://").join("")
-      .slice(0, 240);
+      .replace(/[\\r\\n]+/g, " ")
+      .slice(0, 360);
     const details = this.tr("Details: {reason}", { reason });
     if (await this.confirm(
       this.tr("Couldn’t complete the update"),
@@ -308,11 +314,11 @@ class Updates {
         this.report(Math.max(0, Math.min(100, Math.round(percent))));
       });
       // Squirrel can still reject the signature after quitAndInstall is called.
-      engine.on("error", () => {
+      engine.on("error", (error) => {
         if (!this.ready) return;
         this.ready = null;
         if (this.offer) this.propose(null);
-        if (!this.quiet) this.failure().catch(() => {});
+        this.lastError = error;\n        if (!this.quiet) this.failure(error).catch(() => {});
       });
     }
     const engine = this.updater;
