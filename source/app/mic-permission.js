@@ -9,6 +9,7 @@ function canGrantMicrophone({
   setupActive,
   listening,
   liveVoice,
+  voiceEnrollmentActive,
 } = {}) {
   const requested = Array.isArray(mediaTypes)
     ? mediaTypes
@@ -22,7 +23,8 @@ function canGrantMicrophone({
   )
     return false;
   if (listener && webContents === listener) return listening === true;
-  if (bar && webContents === bar) return liveVoice === true;
+  if (bar && webContents === bar)
+    return liveVoice === true || voiceEnrollmentActive === true;
   if (setupWindow && webContents === setupWindow) return setupActive === true;
   return false;
 }
