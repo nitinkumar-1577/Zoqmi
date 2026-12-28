@@ -5,6 +5,8 @@ function canGrantMicrophone({
   mediaType,
   listener,
   bar,
+  setupWindow,
+  setupActive,
   listening,
   liveVoice,
   setupActive,
@@ -21,8 +23,8 @@ function canGrantMicrophone({
   )
     return false;
   if (listener && webContents === listener) return listening === true;
-  if (bar && webContents === bar)
-    return liveVoice === true || setupActive === true;
+  if (bar && webContents === bar) return liveVoice === true;
+  if (setupWindow && webContents === setupWindow) return setupActive === true;
   return false;
 }
 function canGrantDisplayCapture({ webContents, permission, bar } = {}) {
