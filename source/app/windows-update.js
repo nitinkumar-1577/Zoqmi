@@ -102,7 +102,7 @@ function installerScript({ installer, installDir, appExe, pid }) {
     "$cfg = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + payload + "')) | ConvertFrom-Json",
     "('Updater started. PID=' + $cfg.pid + '; installer=' + $cfg.installer + '; folder=' + $cfg.installDir) | Out-File -LiteralPath $log -Encoding utf8",
     "try {",
-    "  while (Get-Process -Id ([int]$cfg.pid) -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }",
+    "  if ([int]$cfg.pid -gt 0) { while (Get-Process -Id ([int]$cfg.pid) -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 } }",
     "  'App process exited; launching installer.' | Add-Content -LiteralPath $log",
     "  $dirArg = '/D=' + [string]$cfg.installDir",
     "  $result = Start-Process -FilePath ([string]$cfg.installer) -ArgumentList @('/S', $dirArg) -Wait -PassThru",
@@ -134,7 +134,7 @@ async function scheduleWindowsInstaller({
     typeof installDir !== "string" ||
     typeof appExe !== "string" ||
     !Number.isInteger(pid) ||
-    pid <= 0
+    pid < 0
   ) {
     throw Error("The Windows installer could not be started safely.");
   }
