@@ -305,7 +305,7 @@ function problem(message) {
   if (
     request &&
     config.autoContinue !== false &&
-    autoResumes < 5 &&
+    autoResumes < 8 &&
     /^Paused · (The pointer moved off target|The target changed|Duplicate|Another action is pending|The completed call changed)/.test(
       original,
     )
@@ -319,8 +319,15 @@ function problem(message) {
           "Carry on with this request. Part of it may already be done, so look at the screen first: " +
             again,
         );
-    }, 1300);
+    }, 1700);
     return;
+  }
+  if (original === "Paused · The target changed") {
+    return end("notice", {
+      title: tr("Couldn’t recover automatically"),
+      text: tr("The active window kept changing. ZOQMI stopped safely; bring the intended app to the front and start the request again."),
+      right: { label: tr("OK"), act: "dismiss" },
+    });
   }
   if (original.startsWith("Paused · ") || original === "Cancelled")
     return end("notice", {
@@ -910,23 +917,17 @@ handle("voiceEnrollment", (active) => {
   return true;
 });
 handle("enrollVoice", async (clips) => {
-  if (!Array.isArray(clips) || clips.length < 3 || clips.length > 6)
-    throw Error("Record three short clips of your voice.");
+  if (!Array.isArray(clips) || clips.length !== 1)
+    throw Error("Record one guided voice sample.");
   if (!speaker.available())
     throw Error("Voice matching isn’t available on this computer. " + speaker.why());
-  const prints = [];
-  for (const clip of clips) {
-    if (typeof clip !== "string" || clip.length > 800000) throw Error("That recording was too long.");
-    const print = speaker.embed(preparedClip(Buffer.from(clip, "base64")));
-    if (print) prints.push(print);
-  }
-  if (prints.length < 3)
-    throw Error("I couldn’t hear enough speech. Speak clearly for the whole time and try again.");
-  const mean = speaker.average(prints);
-  const worst = Math.min(...prints.map((print) => speaker.cosine(print, mean)));
-  if (worst < 0.5)
-    throw Error("The recordings didn’t sound like one voice, or it was too noisy. Try again somewhere quieter.");
-  write({ ...config, voiceprint: mean, voiceLock: true });
+  const clip = clips[0];
+  if (typeof clip !== "string" || clip.length > 800000)
+    throw Error("That recording was too long.");
+  const print = speaker.embed(preparedClip(Buffer.from(clip, "base64")));
+  if (!print || print.length !== 256 || !print.every(Number.isFinite))
+    throw Error("I couldn’t hear enough clear speech. Check your microphone and record again in a quieter place.");
+  write({ ...config, voiceprint: print, voiceLock: true });
   applyVoice();
   return true;
 });
