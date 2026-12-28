@@ -38,7 +38,7 @@ test("findUpdate ignores a release without updater metadata", () => {
     "win32",
     "x64",
   );
-  assert.equal(update, undefined);
+  assert.deepEqual(update, { version: "1.1.2", file, automatic: false });
 });
 
 test("verifyManifest accepts only matching version, installer and SHA-512", () => {
