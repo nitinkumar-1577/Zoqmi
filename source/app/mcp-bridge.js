@@ -177,7 +177,6 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
       if (req.method === "POST") body = await readBody(req);
 
       if (entry) {
-        entry.lastActive = Date.now();
         await entry.transport.handleRequest(req, res, body);
         return;
       }
