@@ -2583,7 +2583,7 @@ else
       app.quit();
     });
     // External agents use the same desktop command path as ZOQMI itself.
-    // The MCP bridge binds only to loopback and requires a per-launch token.
+    // The MCP bridge binds only to loopback and requires a private local token.
     if (!waylandOnly && config.mcpEnabled !== false) {
       startMcpBridge({
         userDataPath: app.getPath("userData"),
