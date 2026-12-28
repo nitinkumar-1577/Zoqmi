@@ -685,6 +685,7 @@ function settings() {
 function hearsDirectly() {
   if (!configured()) return false;
   const id = provider();
+  if (slots[id] && id !== "custom" && !apiKey()) return false;
   return (
     isLive(id) ||
     (id === "openrouter" && !!config.routerAudio) ||
@@ -1930,10 +1931,9 @@ function connect() {
   const mode = provider();
   const key = apiKey();
   if (slots[mode] && mode !== "custom" && !key) {
-    // Local Whisper can still recognize local commands when a text-model key
-    // is absent. Non-local requests are sent to Settings by run().
-    if (!hearsDirectly()) return (live = localVoiceClient());
-    throw Error("Check your " + serviceName(mode) + " API key.");
+    // Local Whisper can still recognize local commands when the selected
+    // provider has no key. Non-local requests are sent to Settings by run().
+    return (live = localVoiceClient());
   }
   const Client = {
     chatgpt: Subscription,
@@ -2373,7 +2373,12 @@ async function run(input) {
   const saved = isWorkflow(input);
   // File operations stay local on GNOME. Replay still requests sharing.
   const localWorkflow = driver.gnome && saved && managesWorkflows(input);
-  if (!saved && !step && !configured() && !target) {
+  if (
+    !saved &&
+    !step &&
+    (!configured() || (slots[provider()] && provider() !== "custom" && !apiKey())) &&
+    !target
+  ) {
     ui("draft", input);
     setup.open("ai");
     return;
