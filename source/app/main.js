@@ -2573,8 +2573,8 @@ else
         liveVoice: !!voice,
       });
     // Electron denies media requests unless the app explicitly handles them.
-    // Only ZOQMI's own wake listener, or the visible bar during an active voice
-    // session/setup, may use audio. Camera and all other windows stay denied.
+    // Only the wake listener, active onboarding voice window, or the visible bar
+    // during a voice session may use audio. Camera and all other windows stay denied.
     session.defaultSession.setPermissionRequestHandler(
       (webContents, permission, callback, details) =>
         callback(
