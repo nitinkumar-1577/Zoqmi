@@ -35,6 +35,7 @@ contextBridge.exposeInMainWorld("sky", {
         "openLink",
         "openSetup",
         "enrollVoice",
+        "voiceEnrollment",
         "forgetVoice",
         "voiceInfo",
         "mcp",
