@@ -16,7 +16,6 @@ function programs(platform) {
     : ["whisper-server"];
 }
 const files = (platform) => [...programs(platform), model, "LICENSE"];
-const illegalInstruction = 0xc000001d;
 
 function freePort() {
   return new Promise((resolve, reject) => {
@@ -65,9 +64,6 @@ class PackagedServer {
         failure = error;
         // It already had a full minute. Don't keep someone waiting for three.
         if (error.name === "TimeoutError") break;
-        // This PC can't run the faster build. Stay on the compatible one.
-        if (error.code === illegalInstruction && this.programs.length > 1)
-          this.programs = this.programs.slice(1);
       }
     }
     throw failure ?? Error("ZOQMI is closing.");
