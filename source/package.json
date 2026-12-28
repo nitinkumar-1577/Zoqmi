@@ -36,7 +36,7 @@
   },
   "scripts": {
     "test": "node --test",
-    "dist:win": "electron-builder --win dir nsis --x64"
+    "dist:win": "electron-builder --win dir nsis --x64 --publish never"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "^2.6.0",
@@ -84,6 +84,12 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
-    }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/nitinkumar-1577/Zoqmi/releases/download/"
+      }
+    ]
   }
 }
