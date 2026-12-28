@@ -65,7 +65,7 @@ jobs:
           if ($modelHash -ne "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898") {
             throw "Whisper speech model SHA-256 verification failed."
           }
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ggml-org/whisper.cpp/b5907/LICENSE" -OutFile (Join-Path $target "LICENSE")
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ggml-org/whisper.cpp/v1.9.6/LICENSE" -OutFile (Join-Path $target "LICENSE")
           if (!(Test-Path (Join-Path $target "whisper-server.exe")) -or (Get-Item $model).Length -ne 59707625) {
             throw "The packaged Whisper runtime is incomplete."
           }
