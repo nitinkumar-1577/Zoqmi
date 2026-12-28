@@ -1,12 +1,31 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { findUpdate, verifyManifest, Updates } = require("./updates");
+const { findUpdate, installsItself, verifyManifest, Updates } = require("./updates");
 
 const file = "ZOQMI-1.1.2-win-x64-Setup.exe";
 const manifest = {
   version: "1.1.2",
   files: [{ url: file, sha512: "A".repeat(86) + "==" }],
 };
+
+test("Windows self-update accepts writable installed and extracted app folders", () => {
+  assert.equal(
+    installsItself({
+      platform: "win32",
+      execPath: "C:\\Users\\Test\\Apps\\ZOQMI\\ZOQMI.exe",
+      writable: () => true,
+    }),
+    true,
+  );
+  assert.equal(
+    installsItself({
+      platform: "win32",
+      execPath: "C:\\Users\\Test\\Apps\\ZOQMI\\ZOQMI.exe",
+      writable: () => false,
+    }),
+    false,
+  );
+});
 
 test("findUpdate selects a complete Windows installer release", () => {
   const update = findUpdate(
@@ -77,6 +96,12 @@ test("manual Check now downloads and restarts without a second confirmation", as
     arch: "x64",
     installs: () => true,
     engine: () => engine,
+    downloadWindows: async ({ url, sha512 }) => {
+      assert.match(url, /ZOQMI-1\\.1\\.2-win-x64-Setup\\.exe$/);
+      assert.equal(sha512, manifest.files[0].sha512);
+      downloaded = true;
+      return "C:\\Temp\\ZOQMI-1.1.2-win-x64-Setup.exe";
+    },
     progress() {},
   });
   updates.latest = async () => ({ version: "1.1.2", file, automatic: true });
