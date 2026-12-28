@@ -20,6 +20,7 @@ test("grants audio only to the hidden wake listener when enabled", () => {
 
 test("grants audio to the bar only during an active voice session or setup", () => {
   assert.equal(canGrantMicrophone({ ...base, webContents: bar, liveVoice: true }), true);
+  assert.equal(canGrantMicrophone({ ...base, webContents: bar, voiceEnrollmentActive: true }), true);
   assert.equal(canGrantMicrophone({ ...base, webContents: bar, setupActive: true }), false);
   assert.equal(canGrantMicrophone({ ...base, webContents: bar }), false);
   assert.equal(canGrantMicrophone({ ...base, webContents: setupWindow, setupActive: true }), true);
