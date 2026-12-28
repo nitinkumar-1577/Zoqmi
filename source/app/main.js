@@ -949,7 +949,9 @@ const onboard = (next) => ({
 });
 function remember(step) {
   const next = setOption(config, "setupStep", step);
-  write(["practice", "ready"].includes(step) ? onboard(next) : next);
+  const completed = ["practice", "ready"].includes(step);
+  write(completed ? onboard(next) : next);
+  if (completed) applyVoice();
   presence?.refresh();
 }
 handle("setup", async (action, value) => {
@@ -974,6 +976,7 @@ handle("setup", async (action, value) => {
     delete next.setupStep;
     write(next);
     setup.close();
+    applyVoice();
     refreshSettings();
     quietOpen = true;
     return show();
