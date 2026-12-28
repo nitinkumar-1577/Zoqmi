@@ -687,6 +687,39 @@ function refreshSettings() {
   ui("prefs", data);
   setup?.send("prefs", data);
 }
+async function setMcpEnabled(enabled) {
+  if (waylandOnly) throw Error("External AI agents aren't available in this mode.");
+  if (enabled !== true && enabled !== false) throw Error("Choose whether to enable external AI agents.");
+  if (!enabled) {
+    write(setOption(config, "mcpEnabled", false));
+    if (mcpStartPromise) await mcpStartPromise.catch(() => {});
+    const active = mcpBridge;
+    mcpBridge = null;
+    if (active) await active.close();
+    const connectionPath = path.join(app.getPath("userData"), "mcp-connection.json");
+    try { fs.unlinkSync(connectionPath); } catch (error) { if (error.code !== "ENOENT") throw error; }
+    refreshSettings();
+    return settings();
+  }
+  write(setOption(config, "mcpEnabled", true));
+  if (mcpBridge) { refreshSettings(); return settings(); }
+  if (!mcpStartPromise) {
+    mcpStartPromise = startMcpBridge({
+      userDataPath: app.getPath("userData"), run, stop,
+      getState: () => ({ busy, voice, reviewing: reviewing() }),
+    }).then(async (bridge) => {
+      if (config.mcpEnabled !== true || mcpBridgeClosing) { await bridge.close(); return; }
+      mcpBridge = bridge;
+    }).finally(() => { mcpStartPromise = null; });
+  }
+  try { await mcpStartPromise; } catch (error) {
+    if (config.mcpEnabled === true) write(setOption(config, "mcpEnabled", false));
+    refreshSettings();
+    throw Error("ZOQMI could not start the MCP connection: " + error.message);
+  }
+  refreshSettings();
+  return settings();
+}
 // Handlers answer only ZOQMI's own bar and setup window, never a frame
 // inside them.
 const ours = (event) =>
