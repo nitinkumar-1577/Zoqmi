@@ -546,7 +546,20 @@ const screens = {
       });
     };
     download = update;
-    update(await sky.invoke("onDevice", "check"));
+    const initial = await sky.invoke("onDevice", "check");
+    update(initial);
+    // Choosing “On This PC” begins the download as soon as both checks pass.
+    // The download service is idempotent, so a partial download can resume.
+    if (
+      initial.supported &&
+      initial.memory >= initial.needs.memory &&
+      initial.storage >= initial.needs.storage &&
+      !initial.have &&
+      initial.state === "idle"
+    ) {
+      const downloading = await sky.invoke("onDevice", "download");
+      update(downloading);
+    }
   },
   key() {
     let service,
