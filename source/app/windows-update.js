@@ -23,7 +23,7 @@ function windowsInstallFolder({
   },
 } = {}) {
   if (typeof execPath !== "string" || !execPath) return null;
-  const folder = path.dirname(execPath);
+  const folder = path.win32.dirname(execPath);
   return writable(folder) ? folder : null;
 }
 
