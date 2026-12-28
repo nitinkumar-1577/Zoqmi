@@ -332,7 +332,7 @@ async function startVoice(automatic) {
     audio: {
       channelCount: 1,
       echoCancellation: true,
-      noiseSuppression: true,
+      noiseSuppression: prefs?.noiseCancel !== false,
       autoGainControl: true,
     },
   });
