@@ -667,6 +667,7 @@ const pages = {
         prefs.alwaysListen,
         attempt((on) => set("alwaysListen", on)),
       ),
+      tip(tr("Wake word status: {status}", { status: prefs.listenerStatus || tr("Waiting") })),
       toggles(
         tr("Strong noise cancellation"),
         tr("Removes fans, traffic, typing and distant voices before listening"),
