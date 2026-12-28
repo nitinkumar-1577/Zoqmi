@@ -62,7 +62,9 @@ jobs:
         run: node -e 'const s = require("sherpa-onnx-node"); if (typeof s.SpeakerEmbeddingExtractor !== "function") throw new Error("SpeakerEmbeddingExtractor is unavailable");'
 
       - name: Smoke-test speaker model inference
-        run: node -e 'const { SpeakerEmbeddingExtractor } = require("sherpa-onnx-node"); const e = new SpeakerEmbeddingExtractor({ model: "speaker/speaker.onnx", numThreads: 1, debug: false, provider: "cpu" }); const s = e.createStream(); const samples = Float32Array.from({ length: 48000 }, (_, i) => 0.01 * Math.sin(2 * Math.PI * 220 * i / 16000)); s.acceptWaveform({ sampleRate: 16000, samples }); if (!e.isReady(s)) throw new Error("Speaker model did not accept a three-second clip"); const v = Array.from(e.compute(s)); if (v.length !== 256 || !v.every(Number.isFinite)) throw new Error("Speaker model returned an invalid embedding");'
+        shell: pwsh
+        run: |
+          node -e 'const { SpeakerEmbeddingExtractor } = require("sherpa-onnx-node"); const e = new SpeakerEmbeddingExtractor({ model: "speaker/speaker.onnx", numThreads: 1, debug: false, provider: "cpu" }); const s = e.createStream(); const samples = Float32Array.from({ length: 48000 }, (_, i) => 0.01 * Math.sin(2 * Math.PI * 220 * i / 16000)); s.acceptWaveform({ sampleRate: 16000, samples }); if (!e.isReady(s)) throw new Error("Speaker model did not accept a three-second clip"); const v = Array.from(e.compute(s)); if (v.length !== 256 || !v.every(Number.isFinite)) throw new Error("Speaker model returned an invalid embedding");'
 
       - name: Run tests
         run: npm test
