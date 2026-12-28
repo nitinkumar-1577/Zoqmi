@@ -72,6 +72,9 @@ jobs:
             throw "The packaged Whisper runtime is incomplete."
           }
 
+      - name: Build pinned local Qwen model server
+        run: npm run build:llama
+
       - name: Download and verify local speaker model
         shell: pwsh
         run: |
@@ -100,12 +103,19 @@ jobs:
         run: |
           node -e 'const s = require("./app/speaker"); if (!s.available()) throw new Error(s.why()); const pcm = Buffer.alloc(96000); for (let i = 0; i < 48000; i++) pcm.writeInt16LE(Math.round(327 * Math.sin(2 * Math.PI * 220 * i / 16000)), i * 2); const p = s.embed(pcm); if (!p || p.length !== 256) throw new Error("ZOQMI could not embed speaker audio"); if (!s.matches(pcm, p, 0.5)) throw new Error("ZOQMI could not verify its own speaker embedding");'
 
+      - name: Check local model server build scripts
+        run: |
+          node --check scripts/build-llama.js
+          node --check scripts/smoke-llama.js
+
       - name: Run tests
         run: npm test
 
       - name: Build Windows x64 app
         run: npm run dist:win
 
+      - name: Verify packaged On This PC server
+        run: npm run test:llama -- "dist/win-unpacked/resources/llama"
       - name: Verify packaged Whisper speech recognition end to end
         shell: pwsh
         timeout-minutes: 4
