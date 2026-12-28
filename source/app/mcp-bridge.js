@@ -63,6 +63,7 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
   const sessions = new Map();
   const requestTimes = [];
   let commandPending = false;
+  let pendingCommand = null;
   const connectionPath = path.join(userDataPath, "mcp-connection.json");
   fs.mkdirSync(userDataPath, { recursive: true });
   let token;
@@ -106,7 +107,8 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
           };
         }
         commandPending = true;
-        setImmediate(async () => {
+        pendingCommand = setImmediate(async () => {
+          pendingCommand = null;
           try {
             await run(command);
           } catch (error) {
@@ -130,6 +132,11 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
         inputSchema: z.object({}),
       },
       async () => {
+        if (pendingCommand) {
+          clearImmediate(pendingCommand);
+          pendingCommand = null;
+          commandPending = false;
+        }
         stop();
         return { content: [{ type: "text", text: "Stop requested in ZOQMI." }] };
       },
@@ -238,13 +245,18 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
   const address = httpServer.address();
   const port = address && typeof address === "object" ? address.port : 0;
   fs.mkdirSync(userDataPath, { recursive: true });
-  fs.writeFileSync(connectionPath, JSON.stringify({
-    endpoint: "http://127.0.0.1:" + port + "/mcp",
-    token,
-    transport: "streamable-http",
-    note: "Keep private: this file grants local AI agents access to the ZOQMI desktop command bridge.",
-  }, null, 2), { mode: 0o600 });
-  try { fs.chmodSync(connectionPath, 0o600); } catch { /* Windows ACLs apply. */ }
+  try {
+    fs.writeFileSync(connectionPath, JSON.stringify({
+      endpoint: "http://127.0.0.1:" + port + "/mcp",
+      token,
+      transport: "streamable-http",
+      note: "Keep private: this file grants local AI agents access to the ZOQMI desktop command bridge.",
+    }, null, 2), { mode: 0o600 });
+    try { fs.chmodSync(connectionPath, 0o600); } catch { /* Windows ACLs apply. */ }
+  } catch (error) {
+    await new Promise((resolve) => httpServer.close(resolve));
+    throw error;
+  }
 
   let closing = false;
   return {
