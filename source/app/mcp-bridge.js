@@ -58,7 +58,7 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
       import("@modelcontextprotocol/node"),
       import("zod"),
     ]);
-  const z = zod.z;
+  const z = zod;
   const sessions = new Map();
   const requestTimes = [];
   const token = crypto.randomBytes(32).toString("hex");
