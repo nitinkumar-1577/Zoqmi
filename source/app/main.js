@@ -2062,6 +2062,11 @@ ipcMain.handle("voice", async (event, automatic = false) => {
 async function startListening(requested, automatic) {
   if (waylandOnly) throw Error(localOnlyMessage);
   if (config.voice === false) return;
+  // Live providers receive raw microphone audio. Until the stream itself can
+  // be speaker-gated, refuse this combination rather than promise privacy
+  // while forwarding unverified audio.
+  if (config.voiceLock && hearsDirectly())
+    throw Error("Only listen to my voice currently requires speech recognition on this computer. Switch this connection to local speech-to-text before starting Voice.");
   if (!configured()) {
     setup.open("ai");
     return;
