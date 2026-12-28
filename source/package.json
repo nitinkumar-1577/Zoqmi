@@ -96,6 +96,10 @@
       {
         "from": "speaker/speaker.onnx",
         "to": "speaker/speaker.onnx"
+      },
+      {
+        "from": "speaker/NOTICE.md",
+        "to": "speaker/NOTICE.md"
       }
     ]
   }
