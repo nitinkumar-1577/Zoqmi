@@ -153,8 +153,43 @@ class Updates {
       quit,
     });
     this.windowsInstaller = null;
+    this.handingOff = false;
     this.offer = null;
     this.current = app.getVersion();
+    this.beforeQuit = (event) => {
+      if (
+        this.platform !== "win32" ||
+        !this.enabled ||
+        !this.ready ||
+        !this.windowsInstaller ||
+        this.handingOff ||
+        this.busy()
+      )
+        return;
+      event.preventDefault();
+      this.handingOff = true;
+      void (async () => {
+        try {
+          const installDir = windowsInstallFolder({ execPath: this.execPath });
+          if (!installDir)
+            throw Error("The ZOQMI installation folder is not writable.");
+          await this.scheduleWindows({
+            installer: this.windowsInstaller,
+            installDir,
+            appExe: this.execPath,
+            pid: process.pid,
+          });
+          this.beforeRestart();
+        } catch (error) {
+          this.lastError = error;
+          console.error("[ZOQMI updater]", error);
+        } finally {
+          this.quit();
+        }
+      })();
+    };
+    if (typeof app.on === "function")
+      app.on("before-quit", this.beforeQuit);
   }
   // Only a saved “on” starts the daily check. Until ZOQMI has said that it
   // asks GitHub, nothing is sent.
@@ -302,6 +337,7 @@ class Updates {
         pid: process.pid,
       });
       this.beforeRestart();
+      this.handingOff = true;
       this.quit();
       return;
     }
