@@ -18,7 +18,7 @@ The bridge does **not** expose arbitrary shell execution, JavaScript execution, 
 2. Open the preferences file in Notepad:
    - `%APPDATA%\ZOQMI\preferences.json`
    - If ZOQMI is reusing an older Opensky data folder: `%APPDATA%\Opensky\preferences.json`
-3. Add the property `"mcpEnabled": true` inside the existing JSON object. For example, if the file contains `{}`, change it to `{"mcpEnabled": true}`. Preserve all other settings and valid JSON syntax.
+3. If the file already exists, add the property `"mcpEnabled": true` inside its existing JSON object. If it does not exist, create it with this exact content: `{"mcpEnabled": true}`. Preserve all other settings and valid JSON syntax.
 4. Save the file and start ZOQMI again.
 5. Confirm that `mcp-connection.json` appears in the same folder.
 
