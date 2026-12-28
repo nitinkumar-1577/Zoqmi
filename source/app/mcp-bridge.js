@@ -59,7 +59,7 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
       import("@modelcontextprotocol/node"),
       import("zod"),
     ]);
-  const z = zod;
+  const z = zod.z;
   const sessions = new Map();
   const requestTimes = [];
   let commandPending = false;
@@ -192,12 +192,13 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
         return sendError(res, 400, "Invalid stateless MCP request.");
       }
 
-      // Preserve stateful sessions for legacy clients; current MCP clients
-      // use stateless requests, so each request gets a fresh server instance.
+      // Preserve stateful sessions for older protocol versions. The current
+      // 2026-07-28 protocol supports stateless requests, so each request gets
+      // a fresh server instance.
       const legacyInitialize =
         req.method === "POST" &&
         body?.method === "initialize" &&
-        body?.params?.protocolVersion === "2025-11-25";
+        body?.params?.protocolVersion !== "2026-07-28";
       if (legacyInitialize && sessions.size >= MAX_SESSIONS) {
         return sendError(res, 503, "ZOQMI has reached its MCP session limit.");
       }
