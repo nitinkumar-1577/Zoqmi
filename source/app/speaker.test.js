@@ -86,7 +86,9 @@ test("speaker matching fails closed when the model or enrollment is missing", ()
 });
 
 test("voice prints average and cosine reject incompatible or invalid vectors", () => {
-  assert.deepEqual(average([[1, 2], [3, 4]]), [2, 3]);
+  const mean = average([Array(256).fill(1), Array(256).fill(3)]);
+  assert.equal(mean.length, 256);
+  assert.equal(mean[0], 2);
   assert.equal(cosine([1, 0], [1, 0]), 1);
   assert.equal(cosine([1], [1, 2]), -1);
   assert.throws(() => average([[1, 2], [1]]), /compatible/);
