@@ -116,7 +116,7 @@ function createSpeaker({
   const why = () => reason;
   function embed(pcm) {
     const model = load();
-    if (!model || !Buffer.isBuffer(pcm) || pcm.length < 16000 * 2 * 1.2 ||
+    if (!model || !Buffer.isBuffer(pcm) || pcm.length < 16000 * 2 * 0.6 ||
         pcm.length % 2 !== 0) return null;
     try {
       const samples = new Float32Array(pcm.length / 2);
@@ -125,7 +125,7 @@ function createSpeaker({
       stream.acceptWaveform({ sampleRate: 16000, samples });
       if (!model.isReady(stream)) return null;
       const vector = Array.from(model.compute(stream));
-      if (vector.length < 64 || !vector.every(Number.isFinite)) return null;
+      if (vector.length !== 256 || !vector.every(Number.isFinite)) return null;
       return vector;
     } catch (error) {
       reason = error instanceof Error ? error.message : String(error);
@@ -135,7 +135,7 @@ function createSpeaker({
   function matches(pcm, print, strict = 0.5) {
     // Fail closed: no enrollment, no model, invalid audio, or a short clip means
     // "not verified", never "probably the enrolled person".
-    if (!Array.isArray(print) || print.length < 64 ||
+    if (!Array.isArray(print) || print.length !== 256 ||
         !print.every(Number.isFinite) || !available()) return false;
     const clip = embed(pcm);
     if (!clip || clip.length !== print.length) return false;
