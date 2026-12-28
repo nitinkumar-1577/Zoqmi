@@ -90,6 +90,7 @@ const {
   listensOnOpen,
 } = require("./providers");
 const { setOption } = require("./options");
+const { canGrantMicrophone } = require("./mic-permission");
 const { checkKey, inspectServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
 const { serviceName, isLive } = require("./ai");
@@ -652,6 +653,7 @@ function settings() {
     voiceLock: config.voiceLock === true,
     hasVoiceprint: Array.isArray(config.voiceprint) && config.voiceprint.length === 256 && config.voiceprint.every(Number.isFinite),
     alwaysListen: config.alwaysListen !== false,
+    listenerStatus: listenerError || (listenerOn ? "Listening for " + wake.state.name : voiceSettings.state.listening ? "Waiting for the microphone" : "Off"),
     voiceMatch: ["easy", "normal", "strict"].includes(config.voiceMatch) ? config.voiceMatch : "normal",
     slow: !!config.slow,
     reviewMode: reviewMode(),
@@ -760,6 +762,7 @@ let listenerOn = false;
 let listenerSpeech = null;
 let listenerTimer = null;
 let listenerBusy = false;
+let listenerError = "";
 function listenerWanted() {
   return (
     voiceSettings.state.listening &&
@@ -844,6 +847,7 @@ function tickListener(force) {
   if (wanted === listenerOn && !force) return;
   listenerOn = wanted;
   if (wanted) {
+    listenerError = "";
     ensureListenerSpeech().reset();
     // Start the speech engine ahead of time, so the first "Hey <name>" isn't missed.
     require("./local-services").ready("whisper", fetch).catch(() => {});
@@ -855,9 +859,11 @@ ipcMain.on("listen:pcm", (event, data) => {
   if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) return;
   ensureListenerSpeech().push(Buffer.from(data));
 });
-ipcMain.on("listen:failed", (event) => {
+ipcMain.on("listen:failed", (event, message) => {
   if (!listenerWin || event.sender !== listenerWin.webContents) return;
   listenerOn = false;
+  listenerError = String(message || "The microphone could not be opened.").slice(0, 200);
+  refreshSettings();
 });
 handle("voiceInfo", () => {
   let noiseAvailable = false;
@@ -2550,6 +2556,28 @@ else
     }
     packagedWhisper();
     applyWake();
+    const microphoneAllowed = (webContents, permission, details) =>
+      canGrantMicrophone({
+        webContents,
+        permission,
+        mediaTypes: details?.mediaTypes,
+        listener: listenerWin?.webContents,
+        bar: bar?.webContents,
+        listening: voiceSettings.state.listening,
+        liveVoice: !!voice,
+        setupActive: !!setup?.active,
+      });
+    // Electron denies media requests unless the app explicitly handles them.
+    // Only ZOQMI's own wake listener, or the visible bar during an active voice
+    // session/setup, may use audio. Camera and all other windows stay denied.
+    session.defaultSession.setPermissionRequestHandler(
+      (webContents, permission, callback, details) =>
+        callback(microphoneAllowed(webContents, permission, details)),
+    );
+    session.defaultSession.setPermissionCheckHandler(
+      (webContents, permission, _origin, details) =>
+        microphoneAllowed(webContents, permission, details),
+    );
     applyVoice();
     useConnectorFolder(path.join(app.getPath("userData"), "connector"));
     // Voice works with every model here. Keep the choice of anyone who made one.
