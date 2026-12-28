@@ -57,6 +57,8 @@ test("PowerShell helper waits for ZOQMI, installs into the same folder and relau
     pid: 1234,
   });
   assert.match(script, /Get-Process -Id/);
+  assert.match(script, /Get-Process -Name 'ZOQMI'/);
+  assert.match(script, /Silent installer exit code/);
   assert.match(script, /\/S/);
   assert.match(script, /\/D=/);
   assert.match(script, /Start-Process -FilePath \(\[string\]\$cfg\.appExe\)/);
