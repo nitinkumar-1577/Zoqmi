@@ -60,7 +60,8 @@ test("PowerShell helper waits for ZOQMI, installs into the same folder and relau
   assert.doesNotMatch(script, /Get-Process -Name 'ZOQMI'/);
   assert.match(script, /Installer exit code/);
   assert.match(script, /-Wait -PassThru/);
-  assert.match(script, /\/D="/);
+  assert.match(script, /\$dirArg = '\/D=' \+ \[string\]\$cfg\.installDir/);
+  assert.doesNotMatch(script, /\/D="/);
   assert.match(script, /if \(\$installed\)/);
   assert.match(script, /\/S/);
   assert.match(script, /\/D=/);
