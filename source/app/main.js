@@ -649,7 +649,7 @@ function settings() {
     quickCommands: config.quickCommands !== false,
     noiseCancel: config.noiseCancel !== false,
     voiceLock: config.voiceLock === true,
-    hasVoiceprint: Array.isArray(config.voiceprint),
+    hasVoiceprint: Array.isArray(config.voiceprint) && config.voiceprint.length === 256 && config.voiceprint.every(Number.isFinite),
     alwaysListen: config.alwaysListen !== false,
     voiceMatch: ["easy", "normal", "strict"].includes(config.voiceMatch) ? config.voiceMatch : "normal",
     slow: !!config.slow,
