@@ -120,7 +120,7 @@ function installerScript({ installer, installDir, appExe, pid }) {
     "  $_.Exception.Message | Add-Content -LiteralPath $log",
     "} finally {",
     "  try {",
-    "    if (Test-Path -LiteralPath ([string]$cfg.appExe -PathType Leaf)) { Start-Process -FilePath ([string]$cfg.appExe) }",
+    "    if (Test-Path -LiteralPath ([string]$cfg.appExe) -PathType Leaf) { Start-Process -FilePath ([string]$cfg.appExe) }",
     "    else { throw 'ZOQMI could not be restarted because its executable is missing.' }",
     "  } catch {",
     "    $_ | Out-File -LiteralPath $errorLog -Append -Encoding utf8",
