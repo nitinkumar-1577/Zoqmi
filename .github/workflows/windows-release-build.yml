@@ -66,6 +66,11 @@ jobs:
         run: |
           node -e 'const { SpeakerEmbeddingExtractor } = require("sherpa-onnx-node"); const e = new SpeakerEmbeddingExtractor({ model: "speaker/speaker.onnx", numThreads: 1, debug: false, provider: "cpu" }); const s = e.createStream(); const samples = Float32Array.from({ length: 48000 }, (_, i) => 0.01 * Math.sin(2 * Math.PI * 220 * i / 16000)); s.acceptWaveform({ sampleRate: 16000, samples }); if (!e.isReady(s)) throw new Error("Speaker model did not accept a three-second clip"); const v = Array.from(e.compute(s)); if (v.length !== 256 || !v.every(Number.isFinite)) throw new Error("Speaker model returned an invalid embedding");'
 
+      - name: Verify ZOQMI speaker wrapper
+        shell: pwsh
+        run: |
+          node -e 'const s = require("./app/speaker"); if (!s.available()) throw new Error(s.why()); const pcm = Buffer.alloc(96000); for (let i = 0; i < 48000; i++) pcm.writeInt16LE(Math.round(327 * Math.sin(2 * Math.PI * 220 * i / 16000)), i * 2); const p = s.embed(pcm); if (!p || p.length !== 256) throw new Error("ZOQMI could not embed speaker audio"); if (!s.matches(pcm, p, 0.5)) throw new Error("ZOQMI could not verify its own speaker embedding");'
+
       - name: Run tests
         run: npm test
 
