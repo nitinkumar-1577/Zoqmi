@@ -2628,22 +2628,9 @@ else
       cleanup();
       app.quit();
     });
-    // External agents use the same desktop command path as ZOQMI itself.
-    // The MCP bridge binds only to loopback and requires a private local token.
-    if (!waylandOnly && config.mcpEnabled === true) {
-      startMcpBridge({
-        userDataPath: app.getPath("userData"),
-        run,
-        stop,
-        getState: () => ({ busy, voice, reviewing: reviewing() }),
-      }).then((bridge) => {
-        if (mcpBridgeClosing) return bridge.close();
-        mcpBridge = bridge;
-        console.info("ZOQMI MCP bridge ready at", bridge.endpoint);
-      }).catch((error) => {
-        console.warn("ZOQMI MCP bridge could not start:", error);
-      });
-    }
+    // Restore an explicitly enabled MCP connection on launch.
+    if (!waylandOnly && config.mcpEnabled === true)
+      setMcpEnabled(true).catch((error) => console.warn(error));
   });
 app.on("will-quit", () => {
   cleanup();
