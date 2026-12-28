@@ -1929,8 +1929,12 @@ function connect() {
   if (live) return live;
   const mode = provider();
   const key = apiKey();
-  if (slots[mode] && mode !== "custom" && !key)
+  if (slots[mode] && mode !== "custom" && !key) {
+    // Local Whisper can still recognize local commands when a text-model key
+    // is absent. Non-local requests are sent to Settings by run().
+    if (!hearsDirectly()) return (live = localVoiceClient());
     throw Error("Check your " + serviceName(mode) + " API key.");
+  }
   const Client = {
     chatgpt: Subscription,
     openai: OpenAI,
@@ -2429,8 +2433,9 @@ async function run(input) {
         return;
       }
       if (token !== epoch) return;
-      if (!configured()) {
-        finish(tr("Couldn’t find that on your screen."), "reply");
+      if (!configured() || (slots[provider()] && provider() !== "custom" && !apiKey())) {
+        ui("draft", input);
+        setup.open("ai");
         return;
       }
       const client = connect();
