@@ -9,7 +9,6 @@ function canGrantMicrophone({
   setupActive,
   listening,
   liveVoice,
-  setupActive,
 } = {}) {
   const requested = Array.isArray(mediaTypes)
     ? mediaTypes
