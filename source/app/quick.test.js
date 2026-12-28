@@ -12,7 +12,8 @@ test("simple local commands do not need an AI provider", () => {
     step: { action: "scroll", dy: 600 },
   });
   assert.equal(parse("what time is it").name, "time");
-  assert.equal(parse("today's date").name, "date");
+  assert.equal(parse("today date").name, "date");
+  assert.equal(parse("aaj ki date").name, "date");
 });
 
 test("unclear or multi-step requests are left for the assistant", () => {
