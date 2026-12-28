@@ -77,6 +77,26 @@ jobs:
       - name: Build Windows x64 app
         run: npm run dist:win
 
+      - name: Smoke-test NSIS and portable self-update detection
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $setup = Join-Path $PWD "dist/ZOQMI-$version-win-x64-Setup.exe"
+          $install = Join-Path $env:RUNNER_TEMP "ZOQMI-updater-smoke"
+          $result = Start-Process -FilePath $setup -ArgumentList @("/S", "/D=$install") -Wait -PassThru
+          if ($result.ExitCode -ne 0) {
+            throw "The Windows installer smoke test failed with exit code $($result.ExitCode)."
+          }
+          $app = Join-Path $install "ZOQMI.exe"
+          $uninstaller = Join-Path $install "Uninstall ZOQMI.exe"
+          if (!(Test-Path $app) -or !(Test-Path $uninstaller)) {
+            throw "The NSIS installer did not create the app and uninstaller in the requested folder."
+          }
+          node -e 'const { installsItself } = require("./app/updates"); if (!installsItself({ platform: "win32", execPath: process.argv[1] })) throw new Error("Installed app folder was not detected as writable");' $app
+          $portable = Join-Path $PWD "dist/win-unpacked/ZOQMI.exe"
+          node -e 'const { installsItself } = require("./app/updates"); if (!installsItself({ platform: "win32", execPath: process.argv[1] })) throw new Error("Portable app folder was not detected as writable");' $portable
+          Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
+
       - name: Verify packaged speaker model
         shell: pwsh
         run: |
