@@ -763,6 +763,14 @@ const pages = {
           prefs.automaticUpdates,
           attempt((on) => set("automaticUpdates", on)),
         ),
+      prefs.updateProgress &&
+        two(
+          btn(
+            "sec",
+            tr("Cancel download"),
+            quietly(() => sky.invoke("cancelUpdate")),
+          ),
+        ),
       two(
         btn(
           "sec",
