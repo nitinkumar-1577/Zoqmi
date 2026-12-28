@@ -122,31 +122,22 @@ jobs:
           $helperInstall = Join-Path $env:RUNNER_TEMP "ZOQMI-helper-updater"
           $helperApp = Join-Path $env:WINDIR "System32/where.exe"
           Copy-Item $setup $helperSetup -Force
-          $scriptPath = node -e 'const { scheduleWindowsInstaller } = require("./app/windows-update"); scheduleWindowsInstaller({ installer: process.argv[1], installDir: process.argv[2], appExe: process.argv[3], pid: 0, tempDir: process.argv[4] }).then(console.log).catch(error => { console.error(error); process.exit(1); });' $helperSetup $helperInstall $helperApp $env:RUNNER_TEMP
+          $scriptPath = node -e 'const fs = require("node:fs"); const path = require("node:path"); const { installerScript } = require("./app/windows-update"); const file = path.join(process.argv[4], "ZOQMI-update-e2e.ps1"); fs.writeFileSync(file, installerScript({ installer: process.argv[1], installDir: process.argv[2], appExe: process.argv[3], pid: 0 }), "utf8"); console.log(file);' $helperSetup $helperInstall $helperApp $env:RUNNER_TEMP
           if (!$scriptPath) {
             throw "The Windows updater helper did not return its script path."
           }
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $scriptPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Windows updater helper script exited with code $LASTEXITCODE."
+          }
           $app = Join-Path $helperInstall "ZOQMI.exe"
           $uninstaller = Join-Path $helperInstall "Uninstall ZOQMI.exe"
-          $deadline = (Get-Date).AddMinutes(3)
-          while (!(Test-Path $app) -or !(Test-Path $uninstaller)) {
-            Get-Process -Name "ZOQMI" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-            if ((Get-Date) -gt $deadline) {
-              $debugLog = Join-Path $env:TEMP "ZOQMI-update-debug.log"
-              $errorLog = Join-Path $env:TEMP "ZOQMI-update-error.log"
-              if (Test-Path $debugLog) { Get-Content $debugLog }
-              if (Test-Path $errorLog) { Get-Content $errorLog }
-              throw "The self-update helper did not install ZOQMI into the existing app folder."
-            }
-            Start-Sleep -Seconds 2
-          }
-          Get-Process -Name "ZOQMI" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-          while (Test-Path $scriptPath) {
-            Get-Process -Name "ZOQMI" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-            if ((Get-Date) -gt $deadline) {
-              throw "The detached Windows updater helper did not finish."
-            }
-            Start-Sleep -Seconds 1
+          if (!(Test-Path $app) -or !(Test-Path $uninstaller)) {
+            $debugLog = Join-Path $env:TEMP "ZOQMI-update-debug.log"
+            $errorLog = Join-Path $env:TEMP "ZOQMI-update-error.log"
+            if (Test-Path $debugLog) { Get-Content $debugLog }
+            if (Test-Path $errorLog) { Get-Content $errorLog }
+            throw "The self-update helper did not install ZOQMI into the existing app folder."
           }
           if (Test-Path $helperSetup) {
             throw "The self-update helper did not clean up its staged installer."
