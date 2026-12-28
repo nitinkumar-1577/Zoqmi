@@ -701,7 +701,7 @@ const pages = {
         prefs.hasVoiceprint
           ? btn(
               "sec",
-              tr("Forget my voice"),
+              tr("Delete saved voice"),
               quietly(async () => {
                 await sky.invoke("forgetVoice");
                 applyPrefs(await sky.invoke("settings"));
