@@ -63,7 +63,14 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
   const sessions = new Map();
   const requestTimes = [];
   let commandPending = false;
-  const token = crypto.randomBytes(32).toString("hex");
+  const connectionPath = path.join(userDataPath, "mcp-connection.json");
+  fs.mkdirSync(userDataPath, { recursive: true });
+  let token;
+  try {
+    const previous = JSON.parse(fs.readFileSync(connectionPath, "utf8"));
+    if (typeof previous.token === "string" && /^[a-f0-9]{64}$/.test(previous.token)) token = previous.token;
+  } catch { /* First launch or unreadable old config: create a fresh token. */ }
+  if (!token) token = crypto.randomBytes(32).toString("hex");
   const instructions =
     "ZOQMI controls the local desktop through its existing safety and approval system. " +
     "Use zoqmi_status first. Send one concise, user-authorized task at a time. " +
@@ -223,7 +230,7 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
 
   await new Promise((resolve, reject) => {
     httpServer.once("error", reject);
-    httpServer.listen(0, "127.0.0.1", () => {
+    httpServer.listen(47821, "127.0.0.1", () => {
       httpServer.removeListener("error", reject);
       resolve();
     });
@@ -232,7 +239,6 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
   const address = httpServer.address();
   const port = address && typeof address === "object" ? address.port : 0;
   fs.mkdirSync(userDataPath, { recursive: true });
-  const connectionPath = path.join(userDataPath, "mcp-connection.json");
   fs.writeFileSync(connectionPath, JSON.stringify({
     endpoint: "http://127.0.0.1:" + port + "/mcp",
     token,
@@ -254,7 +260,6 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
       }
       sessions.clear();
       await new Promise((resolve) => httpServer.close(resolve));
-      try { fs.unlinkSync(connectionPath); } catch { /* Already removed. */ }
     },
   };
 }
