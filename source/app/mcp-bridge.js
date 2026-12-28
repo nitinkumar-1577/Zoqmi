@@ -6,6 +6,8 @@ const path = require("node:path");
 const MAX_BODY = 64 * 1024;
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 60;
+const MAX_SESSIONS = 8;
+const SESSION_IDLE_MS = 30 * 60_000;
 
 function sendError(res, status, message) {
   if (res.headersSent) return res.destroy();
@@ -61,6 +63,7 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
   const z = zod;
   const sessions = new Map();
   const requestTimes = [];
+  let commandPending = false;
   const token = crypto.randomBytes(32).toString("hex");
   const instructions =
     "ZOQMI controls the local desktop through its existing safety and approval system. " +
@@ -79,7 +82,7 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
         inputSchema: z.object({}),
       },
       async () => ({
-        content: [{ type: "text", text: JSON.stringify(getState()) }],
+        content: [{ type: "text", text: JSON.stringify({ ...getState(), pending: commandPending }) }],
       }),
     );
     server.registerTool(
@@ -90,17 +93,20 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
       },
       async ({ command }) => {
         const state = getState();
-        if (state.busy || state.voice || state.reviewing) {
+        if (state.busy || state.voice || state.reviewing || commandPending) {
           return {
             isError: true,
             content: [{ type: "text", text: "ZOQMI is busy, listening, or waiting for approval. Check status and retry when ready." }],
           };
         }
-        setImmediate(() => {
+        commandPending = true;
+        setImmediate(async () => {
           try {
-            Promise.resolve(run(command)).catch((error) => console.error("ZOQMI MCP command failed:", error));
+            await run(command);
           } catch (error) {
             console.error("ZOQMI MCP command failed:", error);
+          } finally {
+            commandPending = false;
           }
         });
         return {
@@ -160,29 +166,54 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
 
     try {
       const id = req.headers["mcp-session-id"];
-      let entry = id ? sessions.get(String(id)) : null;
+      const entry = id ? sessions.get(String(id)) : null;
       let body;
-      if (req.method === "POST") {
-        body = await readBody(req);
-        if (!entry && body?.method !== "initialize") {
-          return sendError(res, 400, "Initialize an MCP session first.");
-        }
+      if (req.method === "POST") body = await readBody(req);
+
+      if (entry) {
+        entry.lastActive = Date.now();
+        await entry.transport.handleRequest(req, res, body);
+        return;
       }
-      if (!entry) {
-        if (req.method !== "POST" || body?.method !== "initialize") {
-          return sendError(res, 400, "Initialize an MCP session first.");
-        }
-        const server = makeServer();
-        let transport;
+
+      if (id) return sendError(res, 404, "MCP session not found.");
+      if (req.method !== "POST" || body?.method !== "initialize") {
+        return sendError(res, 400, "Initialize an MCP session first.");
+      }
+
+      // The current MCP protocol is stateless. Keep legacy 2025 sessions
+      // working for clients that still negotiate that protocol version.
+      const stateful = body?.params?.protocolVersion !== "2026-07-28";
+      if (stateful && sessions.size >= MAX_SESSIONS) {
+        return sendError(res, 503, "ZOQMI has reached its MCP session limit.");
+      }
+      const server = makeServer();
+      let transport;
+      if (stateful) {
         transport = new NodeStreamableHTTPServerTransport({
           sessionIdGenerator: () => crypto.randomUUID(),
-          onsessioninitialized: (sessionId) => sessions.set(sessionId, { server, transport }),
+          onsessioninitialized: (sessionId) => sessions.set(sessionId, {
+            server, transport, lastActive: Date.now(),
+          }),
           onsessionclosed: (sessionId) => sessions.delete(sessionId),
         });
-        entry = { server, transport };
-        await server.connect(transport);
+        transport.onclose = () => {
+          if (transport.sessionId) sessions.delete(transport.sessionId);
+        };
+      } else {
+        transport = new NodeStreamableHTTPServerTransport({
+          sessionIdGenerator: undefined,
+        });
       }
-      await entry.transport.handleRequest(req, res, body);
+      await server.connect(transport);
+      try {
+        await transport.handleRequest(req, res, body);
+      } finally {
+        if (!stateful) {
+          await transport.close().catch(() => {});
+          await server.close().catch(() => {});
+        }
+      }
     } catch (error) {
       console.error("ZOQMI MCP bridge request failed:", error);
       sendError(res, error.status || 500, error.status ? error.message : "MCP request failed.");
