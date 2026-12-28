@@ -758,6 +758,7 @@ const titles = {
   access: ["Access", "main"],
   shortcut: ["Shortcut", "main"],
   more: ["More", "main"],
+  agents: ["External AI agents", "main"],
   commands: ["What you can say", "more"],
   instructions: ["Instructions", "more"],
   assistant: ["Assistant and voice", "more"],
