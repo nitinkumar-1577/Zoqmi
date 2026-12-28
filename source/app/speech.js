@@ -110,10 +110,16 @@ class Speech {
     this.partialRequest = null;
   }
   startPartial() {
-    if (!this.onPartial || this.parts.length < 12 || this.parts.length > 150)
+    if (
+      !this.onPartial ||
+      this.parts.length < 12 ||
+      this.parts.length > 150 ||
+      this.previewSlow
+    )
       return;
     const controller = new AbortController();
     const request = { controller };
+    const started = performance.now();
     this.partialRequest = request;
     this.recognize(
       wave(boost(Buffer.concat(this.parts)), this.rate),
@@ -125,6 +131,9 @@ class Speech {
       })
       .catch(() => {})
       .finally(() => {
+        // Slow previews compete with the final recognition on modest PCs.
+        // Skip further guesses for this utterance; the final clip is still read.
+        if (performance.now() - started >= 300) this.previewSlow = true;
         if (this.partialRequest === request) this.partialRequest = null;
       });
   }
@@ -140,6 +149,7 @@ class Speech {
   reset() {
     this.discardTranscript();
     this.discardPartial();
+    this.previewSlow = false;
     this.partialBlocks = 0;
     this.attempts = 0;
     this.parts = [];
