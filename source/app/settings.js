@@ -22,7 +22,7 @@ async function recordClip(durationMs = 6000) {
       channelCount: 1,
       sampleRate: 16000,
       echoCancellation: true,
-      noiseSuppression: true,
+      noiseSuppression: prefs?.noiseCancel !== false,
       autoGainControl: true,
     },
   });
