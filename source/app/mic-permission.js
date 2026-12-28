@@ -2,17 +2,22 @@ function canGrantMicrophone({
   webContents,
   permission,
   mediaTypes,
+  mediaType,
   listener,
   bar,
   listening,
   liveVoice,
   setupActive,
 } = {}) {
+  const requested = Array.isArray(mediaTypes)
+    ? mediaTypes
+    : typeof mediaType === "string"
+      ? [mediaType]
+      : [];
   if (
     permission !== "media" ||
-    !Array.isArray(mediaTypes) ||
-    !mediaTypes.includes("audio") ||
-    mediaTypes.includes("video")
+    !requested.includes("audio") ||
+    requested.includes("video")
   )
     return false;
   if (listener && webContents === listener) return listening === true;
@@ -20,4 +25,7 @@ function canGrantMicrophone({
     return liveVoice === true || setupActive === true;
   return false;
 }
-module.exports = { canGrantMicrophone };
+function canGrantDisplayCapture({ webContents, permission, bar } = {}) {
+  return permission === "display-capture" && !!bar && webContents === bar;
+}
+module.exports = { canGrantMicrophone, canGrantDisplayCapture };
