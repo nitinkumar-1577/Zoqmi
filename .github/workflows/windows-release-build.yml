@@ -138,6 +138,7 @@ jobs:
           }
           Get-Process -Name "ZOQMI" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           while (Test-Path $scriptPath) {
+            Get-Process -Name "ZOQMI" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             if ((Get-Date) -gt $deadline) {
               throw "The detached Windows updater helper did not finish."
             }
