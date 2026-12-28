@@ -86,8 +86,13 @@ function find(text, name = state.name) {
     if (start && !prefixes.has(heard[start - 1].toLowerCase())) break;
     const end = start + target.length;
     if (end > heard.length) break;
-    const got = skeleton(heard.slice(start, end).join(""));
-    if (got && distance(got, goal) <= allowed) return end;
+    const heardName = heard.slice(start, end);
+    const got = skeleton(heardName.join(""));
+    if (
+      (goal && got && distance(got, goal) <= allowed) ||
+      (!goal && heardName.join(" ").toLowerCase() === target.join(" ").toLowerCase())
+    )
+      return end;
   }
   return 0;
 }
