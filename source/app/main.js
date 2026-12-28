@@ -90,6 +90,7 @@ const {
   listensOnOpen,
 } = require("./providers");
 const { setOption } = require("./options");
+const { canGrantMicrophone, canGrantDisplayCapture } = require("./mic-permission");
 const { checkKey, inspectServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
 const { serviceName, isLive } = require("./ai");
@@ -216,6 +217,7 @@ let bar,
   onDevice,
   live,
   voice = false,
+  voiceEnrollmentActive = false,
   busy = false,
   epoch = 0,
   previous,
@@ -652,6 +654,7 @@ function settings() {
     voiceLock: config.voiceLock === true,
     hasVoiceprint: Array.isArray(config.voiceprint) && config.voiceprint.length === 256 && config.voiceprint.every(Number.isFinite),
     alwaysListen: config.alwaysListen !== false,
+    listenerStatus: listenerError || (listenerOn ? "Listening for " + wake.state.name : voiceSettings.state.listening ? "Waiting for the microphone" : "Off"),
     voiceMatch: ["easy", "normal", "strict"].includes(config.voiceMatch) ? config.voiceMatch : "normal",
     slow: !!config.slow,
     reviewMode: reviewMode(),
@@ -760,14 +763,15 @@ let listenerOn = false;
 let listenerSpeech = null;
 let listenerTimer = null;
 let listenerBusy = false;
+let listenerError = "";
 function listenerWanted() {
   return (
     voiceSettings.state.listening &&
     !!bar &&
     !bar.isDestroyed() &&
-    !bar.isVisible() &&
     !busy &&
     !voice &&
+    !voiceEnrollmentActive &&
     !setup?.active
   );
 }
@@ -844,6 +848,7 @@ function tickListener(force) {
   if (wanted === listenerOn && !force) return;
   listenerOn = wanted;
   if (wanted) {
+    listenerError = "";
     ensureListenerSpeech().reset();
     // Start the speech engine ahead of time, so the first "Hey <name>" isn't missed.
     require("./local-services").ready("whisper", fetch).catch(() => {});
@@ -855,9 +860,11 @@ ipcMain.on("listen:pcm", (event, data) => {
   if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) return;
   ensureListenerSpeech().push(Buffer.from(data));
 });
-ipcMain.on("listen:failed", (event) => {
+ipcMain.on("listen:failed", (event, message) => {
   if (!listenerWin || event.sender !== listenerWin.webContents) return;
   listenerOn = false;
+  listenerError = String(message || "The microphone could not be opened.").slice(0, 200);
+  refreshSettings();
 });
 handle("voiceInfo", () => {
   let noiseAvailable = false;
@@ -892,6 +899,15 @@ function preparedClip(pcm) {
   }
   return boost(audio);
 }
+handle("voiceEnrollment", (active) => {
+  if (typeof active !== "boolean") throw Error("Choose whether voice enrollment is active.");
+  if (active && (!bar || bar.isDestroyed() || !bar.isVisible()))
+    throw Error("Open Assistant settings before teaching your voice.");
+  voiceEnrollmentActive = active;
+  if (typeof syncListener === "function") syncListener();
+  if (listenerWin && !listenerWin.isDestroyed()) tickListener(false);
+  return true;
+});
 handle("enrollVoice", async (clips) => {
   if (!Array.isArray(clips) || clips.length < 3 || clips.length > 6)
     throw Error("Record three short clips of your voice.");
@@ -943,7 +959,9 @@ const onboard = (next) => ({
 });
 function remember(step) {
   const next = setOption(config, "setupStep", step);
-  write(["practice", "ready"].includes(step) ? onboard(next) : next);
+  const completed = ["practice", "ready"].includes(step);
+  write(completed ? onboard(next) : next);
+  if (completed) applyVoice();
   presence?.refresh();
 }
 handle("setup", async (action, value) => {
@@ -968,6 +986,7 @@ handle("setup", async (action, value) => {
     delete next.setupStep;
     write(next);
     setup.close();
+    applyVoice();
     refreshSettings();
     quietOpen = true;
     return show();
@@ -2168,6 +2187,7 @@ async function startListening(requested, automatic) {
     return;
   }
   voice = true;
+  if (listenerWin && !listenerWin.isDestroyed()) tickListener(false);
   ui("busy", false);
   presence?.setToolTip(listeningTip());
   watchEscape();
@@ -2550,6 +2570,37 @@ else
     }
     packagedWhisper();
     applyWake();
+    const microphoneAllowed = (webContents, permission, details) =>
+      canGrantMicrophone({
+        webContents,
+        permission,
+        mediaTypes: details?.mediaTypes,
+        mediaType: details?.mediaType,
+        listener: listenerWin?.webContents,
+        bar: bar?.webContents,
+        setupWindow: setup?.window?.webContents,
+        setupActive: !!setup?.active,
+        listening: voiceSettings.state.listening,
+        liveVoice: !!voice,
+        voiceEnrollmentActive,
+      });
+    // Electron denies media requests unless the app explicitly handles them.
+    // Only the wake listener, active onboarding voice window, or the visible bar
+    // during a voice session may use audio. Camera and all other windows stay denied.
+    session.defaultSession.setPermissionRequestHandler(
+      (webContents, permission, callback, details) =>
+        callback(
+          permission === "display-capture"
+            ? canGrantDisplayCapture({ webContents, permission, bar: bar?.webContents })
+            : microphoneAllowed(webContents, permission, details),
+        ),
+    );
+    session.defaultSession.setPermissionCheckHandler(
+      (webContents, permission, _origin, details) =>
+        permission === "display-capture"
+          ? canGrantDisplayCapture({ webContents, permission, bar: bar?.webContents })
+          : microphoneAllowed(webContents, permission, details),
+    );
     applyVoice();
     useConnectorFolder(path.join(app.getPath("userData"), "connector"));
     // Voice works with every model here. Keep the choice of anyone who made one.

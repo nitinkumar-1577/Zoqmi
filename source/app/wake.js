@@ -79,15 +79,19 @@ function find(text, name = state.name) {
   const target = words(name);
   if (!target.length || !heard.length) return 0;
   const goal = skeleton(target.join(""));
-  if (goal.length < 2) return 0;
   const allowed = goal.length >= 6 ? 2 : goal.length >= 3 ? 1 : 0;
   // The name may follow one greeting word ("hey", "ओके") or two ("ok hey").
   for (let start = 0; start <= 2 && start < heard.length; start++) {
     if (start && !prefixes.has(heard[start - 1].toLowerCase())) break;
     const end = start + target.length;
     if (end > heard.length) break;
-    const got = skeleton(heard.slice(start, end).join(""));
-    if (got && distance(got, goal) <= allowed) return end;
+    const heardName = heard.slice(start, end);
+    const got = skeleton(heardName.join(""));
+    if (
+      (goal && got && distance(got, goal) <= allowed) ||
+      (!goal && heardName.join(" ").toLowerCase() === target.join(" ").toLowerCase())
+    )
+      return end;
   }
   return 0;
 }

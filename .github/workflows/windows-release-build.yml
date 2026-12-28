@@ -77,6 +77,74 @@ jobs:
       - name: Build Windows x64 app
         run: npm run dist:win
 
+      - name: Smoke-test NSIS and portable self-update detection
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $version = node -p "require('./package.json').version"
+          $setup = Join-Path $PWD "dist/ZOQMI-$version-win-x64-Setup.exe"
+          $install = Join-Path $env:RUNNER_TEMP "ZOQMI-updater-smoke"
+          $installerProcess = Start-Process -FilePath $setup -ArgumentList @("/S", "/D=$install") -PassThru
+          $app = Join-Path $install "ZOQMI.exe"
+          $uninstaller = Join-Path $install "Uninstall ZOQMI.exe"
+          $deadline = (Get-Date).AddMinutes(3)
+          while (!(Test-Path $app) -or !(Test-Path $uninstaller)) {
+            $installerProcess.Refresh()
+            if ($installerProcess.HasExited) {
+              throw "The Windows installer exited before creating the app and uninstaller (exit $($installerProcess.ExitCode))."
+            }
+            if ((Get-Date) -gt $deadline) {
+              Stop-Process -Id $installerProcess.Id -Force -ErrorAction SilentlyContinue
+              throw "The Windows installer did not finish creating the app and uninstaller in time."
+            }
+            Start-Sleep -Seconds 2
+          }
+          Get-Process -Name "ZOQMI" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if (!$installerProcess.WaitForExit(60000)) {
+            Stop-Process -Id $installerProcess.Id -Force -ErrorAction SilentlyContinue
+            throw "The Windows installer did not exit after its app launch was closed."
+          }
+          if ($installerProcess.ExitCode -ne 0) {
+            throw "The Windows installer smoke test failed with exit code $($installerProcess.ExitCode)."
+          }
+          node -e 'const { installsItself } = require("./app/updates"); if (!installsItself({ platform: "win32", execPath: process.argv[1] })) throw new Error("Installed app folder was not detected as writable");' $app
+          $portable = Join-Path $PWD "dist/win-unpacked/ZOQMI.exe"
+          node -e 'const { installsItself } = require("./app/updates"); if (!installsItself({ platform: "win32", execPath: process.argv[1] })) throw new Error("Portable app folder was not detected as writable");' $portable
+          Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
+
+      - name: Exercise the Windows self-update handoff end to end
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $version = node -p "require('./package.json').version"
+          $setup = Join-Path $PWD "dist/ZOQMI-$version-win-x64-Setup.exe"
+          $helperSetup = Join-Path $env:RUNNER_TEMP "ZOQMI-helper-Setup.exe"
+          $helperInstall = Join-Path $env:RUNNER_TEMP "ZOQMI-helper-updater"
+          $helperApp = Join-Path $env:WINDIR "System32/where.exe"
+          Copy-Item $setup $helperSetup -Force
+          $scriptPath = node -e 'const fs = require("node:fs"); const path = require("node:path"); const { installerScript } = require("./app/windows-update"); const file = path.join(process.argv[4], "ZOQMI-update-e2e.ps1"); fs.writeFileSync(file, installerScript({ installer: process.argv[1], installDir: process.argv[2], appExe: process.argv[3], pid: 0 }), "utf8"); console.log(file);' $helperSetup $helperInstall $helperApp $env:RUNNER_TEMP
+          if (!$scriptPath) {
+            throw "The Windows updater helper did not return its script path."
+          }
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $scriptPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Windows updater helper script exited with code $LASTEXITCODE."
+          }
+          $app = Join-Path $helperInstall "ZOQMI.exe"
+          $uninstaller = Join-Path $helperInstall "Uninstall ZOQMI.exe"
+          if (!(Test-Path $app) -or !(Test-Path $uninstaller)) {
+            $debugLog = Join-Path $env:TEMP "ZOQMI-update-debug.log"
+            $errorLog = Join-Path $env:TEMP "ZOQMI-update-error.log"
+            if (Test-Path $debugLog) { Get-Content $debugLog }
+            if (Test-Path $errorLog) { Get-Content $errorLog }
+            throw "The self-update helper did not install ZOQMI into the existing app folder."
+          }
+          if (Test-Path $helperSetup) {
+            throw "The self-update helper did not clean up its staged installer."
+          }
+          node -e 'const { installsItself } = require("./app/updates"); if (!installsItself({ platform: "win32", execPath: process.argv[1] })) throw new Error("The updated install folder was not detected");' $app
+          Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait
+
       - name: Verify packaged speaker model
         shell: pwsh
         run: |

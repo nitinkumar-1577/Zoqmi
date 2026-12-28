@@ -1,12 +1,31 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { findUpdate, verifyManifest, Updates } = require("./updates");
+const { findUpdate, installsItself, verifyManifest, Updates } = require("./updates");
 
 const file = "ZOQMI-1.1.2-win-x64-Setup.exe";
 const manifest = {
   version: "1.1.2",
   files: [{ url: file, sha512: "A".repeat(86) + "==" }],
 };
+
+test("Windows self-update accepts writable installed and extracted app folders", () => {
+  assert.equal(
+    installsItself({
+      platform: "win32",
+      execPath: "C:\\Users\\Test\\Apps\\ZOQMI\\ZOQMI.exe",
+      writable: () => true,
+    }),
+    true,
+  );
+  assert.equal(
+    installsItself({
+      platform: "win32",
+      execPath: "C:\\Users\\Test\\Apps\\ZOQMI\\ZOQMI.exe",
+      writable: () => false,
+    }),
+    false,
+  );
+});
 
 test("findUpdate selects a complete Windows installer release", () => {
   const update = findUpdate(
@@ -77,6 +96,12 @@ test("manual Check now downloads and restarts without a second confirmation", as
     arch: "x64",
     installs: () => true,
     engine: () => engine,
+    downloadWindows: async ({ url, sha512 }) => {
+      assert.ok(url.endsWith("ZOQMI-1.1.2-win-x64-Setup.exe"));
+      assert.equal(sha512, manifest.files[0].sha512);
+      downloaded = true;
+      return "C:\\Temp\\ZOQMI-1.1.2-win-x64-Setup.exe";
+    },
     progress() {},
   });
   updates.latest = async () => ({ version: "1.1.2", file, automatic: true });
@@ -85,4 +110,80 @@ test("manual Check now downloads and restarts without a second confirmation", as
   assert.equal(downloaded, true);
   assert.equal(restarted, true);
   assert.match(feed.url, /v1\.1\.2\/$/);
+});
+
+test("Windows Restart launches the staged installer helper and quits only after it starts", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), "zoqmi-restart-test-"));
+  let scheduled;
+  let stopped = false;
+  let quit = false;
+  const updates = new Updates({
+    app: { isPackaged: true, getVersion: () => "1.1.3", quit: () => { quit = true; } },
+    ask: async () => false,
+    shell: { openExternal() {} },
+    busy: () => false,
+    beforeRestart: () => { stopped = true; },
+    platform: "win32",
+    execPath: path.join(folder, "ZOQMI.exe"),
+    scheduleWindows: async (args) => { scheduled = args; },
+    quit: () => { quit = true; },
+  });
+  updates.ready = { version: "1.1.4" };
+  updates.windowsInstaller = path.join(folder, "ZOQMI-1.1.4-win-x64-Setup.exe");
+  try {
+    await updates.restart();
+    assert.equal(scheduled.installDir, folder);
+    assert.equal(scheduled.appExe, path.join(folder, "ZOQMI.exe"));
+    assert.equal(scheduled.installer, updates.windowsInstaller);
+    assert.equal(stopped, true);
+    assert.equal(quit, true);
+  } finally {
+    await fs.promises.rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("automatic Windows updates hand off the verified installer on app quit", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const folder = await fs.promises.mkdtemp(path.join(os.tmpdir(), "zoqmi-auto-quit-test-"));
+  let handler;
+  let prevented = false;
+  let scheduled;
+  let stopped = false;
+  let quit = false;
+  const app = {
+    isPackaged: true,
+    getVersion: () => "1.1.3",
+    on: (name, callback) => { if (name === "before-quit") handler = callback; },
+  };
+  const updates = new Updates({
+    app,
+    ask: async () => false,
+    shell: { openExternal() {} },
+    busy: () => false,
+    beforeRestart: () => { stopped = true; },
+    platform: "win32",
+    execPath: path.join(folder, "ZOQMI.exe"),
+    scheduleWindows: async (args) => { scheduled = args; },
+    quit: () => { quit = true; },
+  });
+  updates.enabled = true;
+  updates.ready = { version: "1.1.4" };
+  updates.windowsInstaller = path.join(folder, "ZOQMI-1.1.4-win-x64-Setup.exe");
+  try {
+    handler({ preventDefault: () => { prevented = true; } });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(prevented, true);
+    assert.equal(scheduled.installDir, folder);
+    assert.equal(scheduled.installer, updates.windowsInstaller);
+    assert.equal(stopped, true);
+    assert.equal(quit, true);
+    assert.equal(updates.handingOff, true);
+  } finally {
+    await fs.promises.rm(folder, { recursive: true, force: true });
+  }
 });
