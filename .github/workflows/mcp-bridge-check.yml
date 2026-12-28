@@ -1,0 +1,36 @@
+name: ZOQMI MCP bridge checks
+
+on:
+  push:
+    branches:
+      - feature/zoqmi-agent-mcp-bridge
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  mcp-bridge:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Check JavaScript syntax
+        run: |
+          node --check app/main.js
+          node --check app/mcp-bridge.js
+          node --check test/mcp-bridge.test.js
+      - name: Run MCP bridge tests
+        run: npm test
