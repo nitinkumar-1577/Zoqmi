@@ -37,9 +37,9 @@ async function downloadWindowsInstaller({
 }) {
   if (
     typeof url !== "string" ||
-    !/^https:\/\/github\.com\/nitinkumar-1577\/Zoqmi\/releases\/download\/v\d+\.\d+\.\d+\/ZOQMI-\d+\.\d+\.\d+-win-x64-Setup\.exe$/.test(url) ||
     typeof version !== "string" ||
     !/^\d+\.\d+\.\d+$/.test(version) ||
+    url !== "https://github.com/nitinkumar-1577/Zoqmi/releases/download/v" + version + "/ZOQMI-" + version + "-win-x64-Setup.exe" ||
     typeof sha512 !== "string" ||
     !/^[A-Za-z0-9+/]{86}==$/.test(sha512)
   ) {
@@ -74,13 +74,14 @@ async function downloadWindowsInstaller({
       if (received > maxInstallerBytes)
         throw Error("The Windows installer is larger than the allowed download size.");
       hash.update(bytes);
-      await handle.write(bytes);
+      await handle.writeFile(bytes);
       if (declared > 0)
         progress(Math.max(0, Math.min(100, Math.round((received / declared) * 100))));
     }
     await handle.close();
     if (hash.digest("base64") !== sha512)
       throw Error("The downloaded installer failed SHA-512 verification.");
+    await fs.promises.rm(destination, { force: true });
     await fs.promises.rename(partial, destination);
     return destination;
   } catch (error) {
