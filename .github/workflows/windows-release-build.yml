@@ -132,6 +132,10 @@ jobs:
           while (!(Test-Path $app) -or !(Test-Path $uninstaller)) {
             Get-Process -Name "ZOQMI" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             if ((Get-Date) -gt $deadline) {
+              $debugLog = Join-Path $env:TEMP "ZOQMI-update-debug.log"
+              $errorLog = Join-Path $env:TEMP "ZOQMI-update-error.log"
+              if (Test-Path $debugLog) { Get-Content $debugLog }
+              if (Test-Path $errorLog) { Get-Content $errorLog }
               throw "The self-update helper did not install ZOQMI into the existing app folder."
             }
             Start-Sleep -Seconds 2
