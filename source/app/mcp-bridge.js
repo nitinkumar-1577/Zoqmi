@@ -7,7 +7,6 @@ const MAX_BODY = 64 * 1024;
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 60;
 const MAX_SESSIONS = 8;
-const SESSION_IDLE_MS = 30 * 60_000;
 
 function sendError(res, status, message) {
   if (res.headersSent) return res.destroy();
@@ -175,21 +174,23 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
         await entry.transport.handleRequest(req, res, body);
         return;
       }
-
       if (id) return sendError(res, 404, "MCP session not found.");
-      if (req.method !== "POST" || body?.method !== "initialize") {
-        return sendError(res, 400, "Initialize an MCP session first.");
+      if (req.method === "DELETE" || (req.method === "POST" && !body)) {
+        return sendError(res, 400, "Invalid stateless MCP request.");
       }
 
-      // The current MCP protocol is stateless. Keep legacy 2025 sessions
-      // working for clients that still negotiate that protocol version.
-      const stateful = body?.params?.protocolVersion !== "2026-07-28";
-      if (stateful && sessions.size >= MAX_SESSIONS) {
+      // Preserve stateful sessions for legacy clients; current MCP clients
+      // use stateless requests, so each request gets a fresh server instance.
+      const legacyInitialize =
+        req.method === "POST" &&
+        body?.method === "initialize" &&
+        body?.params?.protocolVersion === "2025-11-25";
+      if (legacyInitialize && sessions.size >= MAX_SESSIONS) {
         return sendError(res, 503, "ZOQMI has reached its MCP session limit.");
       }
       const server = makeServer();
       let transport;
-      if (stateful) {
+      if (legacyInitialize) {
         transport = new NodeStreamableHTTPServerTransport({
           sessionIdGenerator: () => crypto.randomUUID(),
           onsessioninitialized: (sessionId) => sessions.set(sessionId, {
@@ -209,7 +210,7 @@ async function startMcpBridge({ userDataPath, run, stop, getState }) {
       try {
         await transport.handleRequest(req, res, body);
       } finally {
-        if (!stateful) {
+        if (!legacyInitialize) {
           await transport.close().catch(() => {});
           await server.close().catch(() => {});
         }
