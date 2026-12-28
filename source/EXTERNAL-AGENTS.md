@@ -56,7 +56,7 @@ Then run `claude mcp list` or `/mcp` inside Claude Code to check the connection.
 
 ## OpenAI Codex
 
-First, open PowerShell while ZOQMI is running and set a user-level environment variable from the private connection file:
+Open PowerShell while ZOQMI is running. Load the private token into this PowerShell session (do not paste it into a public place):
 
 ```powershell
 $connectionPath = Join-Path $env:APPDATA 'ZOQMI\mcp-connection.json'
@@ -64,7 +64,7 @@ if (-not (Test-Path $connectionPath)) {
   $connectionPath = Join-Path $env:APPDATA 'Opensky\mcp-connection.json'
 }
 $connection = Get-Content -Raw $connectionPath | ConvertFrom-Json
-[Environment]::SetEnvironmentVariable('ZOQMI_MCP_TOKEN', $connection.token, 'User')
+$env:ZOQMI_MCP_TOKEN = $connection.token
 ```
 
 Next, open the Codex configuration file:
@@ -81,7 +81,7 @@ url = "http://127.0.0.1:47821/mcp"
 bearer_token_env_var = "ZOQMI_MCP_TOKEN"
 ```
 
-Save the file, fully close and reopen Codex, then check `codex mcp list` or `/mcp`.
+Save the file, then launch Codex CLI from this same PowerShell window so it inherits `ZOQMI_MCP_TOKEN`. Check `codex mcp list` or `/mcp`.
 
 ## Troubleshooting
 
