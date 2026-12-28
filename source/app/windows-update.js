@@ -108,7 +108,7 @@ function installerScript({ installer, installDir, appExe, pid }) {
     "  if (!(Test-Path -LiteralPath ([string]$cfg.installer) -PathType Leaf)) { throw 'The verified installer file is missing.' }",
     "  if ([int]$cfg.pid -gt 0) { while (Get-Process -Id ([int]$cfg.pid) -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 400 } }",
     "  'App process exited; starting the in-place installer.' | Add-Content -LiteralPath $log",
-    "  $dirArg = '/D=\"' + [string]$cfg.installDir + '\"'",
+    "  $dirArg = '/D=' + [string]$cfg.installDir",
     "  $installerProcess = Start-Process -FilePath ([string]$cfg.installer) -ArgumentList ('/S ' + $dirArg) -Wait -PassThru",
     "  ('Installer exit code: ' + $installerProcess.ExitCode) | Add-Content -LiteralPath $log",
     "  if ($installerProcess.ExitCode -ne 0) { throw ('The installer returned exit code ' + $installerProcess.ExitCode) }",
