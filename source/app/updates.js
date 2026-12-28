@@ -153,6 +153,7 @@ class Updates {
       quit,
     });
     this.windowsInstaller = null;
+    this.downloadController = null;
     this.handingOff = false;
     this.offer = null;
     this.current = app.getVersion();
@@ -224,14 +225,19 @@ class Updates {
       github + (update ? "/tag/v" + update.version : ""),
     );
   }
-  async latest() {
+  cancel() {
+    if (!this.downloadController || this.downloadController.signal.aborted) return false;
+    this.downloadController.abort();
+    return true;
+  }
+  async latest(signal) {
     const response = await this.request(catalog, {
       headers: {
         Accept: "application/vnd.github+json",
         "User-Agent": "Zoqmi-update-check",
       },
       redirect: "error",
-      signal: AbortSignal.timeout(12000),
+      signal: signal || AbortSignal.timeout(12000),
     });
     if (!response.ok) throw Error("GitHub Releases returned HTTP " + response.status + ".");
     return findUpdate(
@@ -262,9 +268,11 @@ class Updates {
     }
     this.checking = true;
     this.quiet = !manual;
+    if (this.platform === "win32") this.downloadController = new AbortController();
     if (manual) this.progress(this.tr("Checking for updates…"));
     try {
-      const update = this.ready || (await this.latest());
+      const update = this.ready || (await this.latest(this.downloadController?.signal));
+      if (this.downloadController?.signal.aborted) return;
       if (this.quiet) {
         if (!update || !this.enabled) return;
         if (!this.ready) {
@@ -310,10 +318,11 @@ class Updates {
       await this.restart();
     } catch (error) {
       console.error("[ZOQMI updater]", error);
-      if (!this.quiet) await this.failure(error);
+      if (!this.downloadController?.signal.aborted && error?.name !== "AbortError" && !/aborted/i.test(String(error?.message || "")) && !this.quiet) await this.failure(error);
     } finally {
       this.checking = false;
       this.getting = null;
+      this.downloadController = null;
       this.progress("");
     }
   }
@@ -407,6 +416,7 @@ class Updates {
         sha512: file.sha512,
         version: update.version,
         progress: (percent) => this.report(percent),
+        signal: this.downloadController?.signal,
       });
     } else {
       await engine.downloadUpdate();

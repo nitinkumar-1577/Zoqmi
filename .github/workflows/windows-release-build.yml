@@ -118,9 +118,11 @@ jobs:
         run: |
           $version = node -p "require('./package.json').version"
           $setup = Join-Path $PWD "dist/ZOQMI-$version-win-x64-Setup.exe"
-          $helperSetup = Join-Path $env:RUNNER_TEMP "ZOQMI-helper-Setup.exe"
-          $helperInstall = Join-Path $env:RUNNER_TEMP "ZOQMI-helper-updater"
-          $helperApp = Join-Path $env:WINDIR "System32/where.exe"
+          $helperSetup = Join-Path $env:RUNNER_TEMP "ZOQMI helper Setup.exe"
+          $helperInstall = Join-Path $env:RUNNER_TEMP "ZOQMI helper updater"
+          $helperApp = Join-Path $helperInstall "ZOQMI.exe"
+          New-Item -ItemType Directory -Force -Path $helperInstall | Out-Null
+          Copy-Item (Join-Path $env:WINDIR "System32/where.exe") $helperApp -Force
           Copy-Item $setup $helperSetup -Force
           $scriptPath = node -e 'const fs = require("node:fs"); const path = require("node:path"); const { installerScript } = require("./app/windows-update"); const file = path.join(process.argv[4], "ZOQMI-update-e2e.ps1"); fs.writeFileSync(file, installerScript({ installer: process.argv[1], installDir: process.argv[2], appExe: process.argv[3], pid: 0 }), "utf8"); console.log(file);' $helperSetup $helperInstall $helperApp $env:RUNNER_TEMP
           if (!$scriptPath) {
@@ -141,6 +143,10 @@ jobs:
           }
           if (Test-Path $helperSetup) {
             throw "The self-update helper did not clean up its staged installer."
+          }
+          $productVersion = (Get-Item -LiteralPath $app).VersionInfo.ProductVersion
+          if (!$productVersion -or $productVersion -eq (Get-Item -LiteralPath (Join-Path $env:WINDIR "System32/where.exe")).VersionInfo.ProductVersion) {
+            throw "The self-update helper did not replace the staged executable with the packaged ZOQMI app."
           }
           node -e 'const { installsItself } = require("./app/updates"); if (!installsItself({ platform: "win32", execPath: process.argv[1] })) throw new Error("The updated install folder was not detected");' $app
           Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait

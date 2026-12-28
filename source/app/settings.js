@@ -615,28 +615,20 @@ const pages = {
       .catch((error) => {
         info.textContent = tr(reason(error));
       });
-    // Records three short clips from the microphone and sends them to be learned.
+    // One guided recording is enough to create a local voice profile.
     const teach = async () => {
       status.textContent = "";
-      const sentences = [
-        tr("Say anything for 6 seconds. For example, tell me what you did today."),
-        tr("Again for 6 seconds. For example, read a few lines from any page out loud."),
-        tr("One more time for 6 seconds. For example, tell me what you plan to do tomorrow."),
-      ];
-      const clips = [];
       await sky.invoke("voiceEnrollment", true);
       try {
-        for (const sentence of sentences) {
-          for (let count = 3; count > 0; count--) {
-            status.textContent = tr("Get ready… {n}", { n: count });
-            await new Promise((resolve) => setTimeout(resolve, 700));
-          }
-          status.textContent = sentence;
-          clips.push(await recordVoiceClip(6000, prefs?.noiseCancel !== false));
+        for (let count = 3; count > 0; count--) {
+          status.textContent = tr("Get ready… {n}", { n: count });
+          await new Promise((resolve) => setTimeout(resolve, 700));
         }
+        status.textContent = tr("Speak naturally for 12 seconds. Use your normal voice.");
+        const clip = await recordVoiceClip(12000, prefs?.noiseCancel !== false);
         status.textContent = tr("Learning your voice…");
-        await sky.invoke("enrollVoice", clips);
-        status.textContent = tr("Done. It now listens only to you.");
+        await sky.invoke("enrollVoice", [clip]);
+        status.textContent = tr("Done. Your voice profile is saved on this PC.");
         applyPrefs(await sky.invoke("settings"));
         go("assistant");
       } finally {
@@ -709,7 +701,7 @@ const pages = {
         prefs.hasVoiceprint
           ? btn(
               "sec",
-              tr("Forget my voice"),
+              tr("Delete saved voice"),
               quietly(async () => {
                 await sky.invoke("forgetVoice");
                 applyPrefs(await sky.invoke("settings"));
@@ -770,6 +762,14 @@ const pages = {
           "",
           prefs.automaticUpdates,
           attempt((on) => set("automaticUpdates", on)),
+        ),
+      prefs.updateProgress &&
+        two(
+          btn(
+            "sec",
+            tr("Cancel download"),
+            quietly(() => sky.invoke("cancelUpdate")),
+          ),
         ),
       two(
         btn(

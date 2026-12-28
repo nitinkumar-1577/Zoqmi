@@ -31,3 +31,10 @@ test("recognizes a wake name split into multiple recognized words", () => {
   assert.equal(wake.find("Hey Zoq Mi open Chrome"), 3);
   assert.equal(wake.filter("Hey Zoq Mi open Chrome", 5000), "open Chrome");
 });
+
+
+test("recognizes common speech-to-text variants of the saved Jarvis name", () => {
+  wake.configure({ name: "Jarvis", gate: false });
+  assert.equal(wake.find("Hey Jarvish open Chrome"), 2);
+  assert.equal(wake.filter("हे जार्विस क्रोम खोलो", 6000), "क्रोम खोलो");
+});
