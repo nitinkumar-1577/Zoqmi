@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld("sky", {
         "enrollVoice",
         "forgetVoice",
         "voiceInfo",
+        "mcp",
+        "mcpFile",
       ].includes(name)
     )
       return ipc.invoke(name, ...args);
