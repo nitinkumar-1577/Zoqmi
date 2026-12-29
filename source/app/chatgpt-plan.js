@@ -283,7 +283,7 @@ class ChatGPTPlan {
       }
       const code = url.searchParams.get("code");
       const returnedClientId = url.searchParams.get("client_id");
-      const clientId = returnedClientId || savedClientId;
+      const clientId = returnedClientId !== null ? returnedClientId : savedClientId;
       if (!code || url.searchParams.getAll("code").length !== 1 ||
           url.searchParams.getAll("client_id").length > 1 ||
           !clientId || !/^[a-zA-Z0-9_-]{1,200}$/.test(clientId) ||
