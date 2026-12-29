@@ -402,22 +402,25 @@ const screens = {
       if (!current()) return;
       sign.state("ok", tr("Signed in"));
       pick.state("go");
-      const available = models.filter(
-        (model) =>
-          chatModels.some((known) => known.id === model.id) ||
-          model.inputModalities?.includes("image"),
-      );
+      const available = models;
       const best =
         chatModels.map((model) => available.find((item) => item.id === model.id)).find(Boolean) ||
         available[0];
       if (!best)
-        throw Error("ChatGPT did not provide a model that ZOQMI can use to see your screen. Check the models enabled for your account.");
+        throw Error("No models are available for this ChatGPT account. Check the account's plan access and try again.");
+      const screenCapable =
+        best.inputModalities?.includes("image") ||
+        chatModels.some((known) => known.id === best.id);
       prefs = await sky.invoke("connect", {
         connection: "chatgpt",
         model: best.id,
+        chatOnly: !screenCapable,
       });
       if (!current()) return;
-      pick.state("ok", best.name || modelName(best.id));
+      pick.state(
+        "ok",
+        (best.name || modelName(best.id)) + (screenCapable ? "" : " · chat only"),
+      );
       view.querySelector("h1").textContent = tr("ChatGPT is connected");
       $("sub").textContent = tr(
         "ZOQMI connected to {model}. You can change it in Settings.",
