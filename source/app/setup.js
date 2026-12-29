@@ -376,61 +376,76 @@ const screens = {
       return;
     }
     const sign = line(
-      "go",
-      tr("Sign in with ChatGPT"),
-      tr("Opens the official ChatGPT sign-in page in your browser"),
+      "",
+      tr("ChatGPT account"),
+      tr("Your account details stay in ZOQMI’s secure local credential store"),
     );
     const pick = line(
       "",
-      tr("Choose an available model"),
-      tr("ZOQMI uses your plan only when your account is eligible and grants permission"),
+      tr("Model"),
+      tr("Available models are loaded from your ChatGPT account after sign-in"),
     );
-    const next = primary(tr("Continue"), after, { disabled: true });
+    const next = primary(tr("Continue with ChatGPT"), null);
     show(
       copy(
         tr("Connect ChatGPT"),
-        tr("Sign in securely and allow ZOQMI to use your ChatGPT plan allowance."),
+        tr("Use your eligible ChatGPT plan in ZOQMI. This does not share your ChatGPT conversations."),
         true,
       ),
       h(".card.in.d2", null, sign, pick),
       foot(next),
     );
     const mine = token;
-    const current = () => mine === token;
-    try {
-      const models = await sky.invoke("account", true);
-      if (!current()) return;
-      sign.state("ok", tr("Signed in"));
-      pick.state("go");
-      const available = models;
-      const best =
-        chatModels.map((model) => available.find((item) => item.id === model.id)).find(Boolean) ||
-        available[0];
-      if (!best)
-        throw Error("No models are available for this ChatGPT account. Check the account's plan access and try again.");
-      const screenCapable =
-        best.inputModalities?.includes("image") ||
-        chatModels.some((known) => known.id === best.id);
-      prefs = await sky.invoke("connect", {
-        connection: "chatgpt",
-        model: best.id,
-        chatOnly: !screenCapable,
-      });
-      if (!current()) return;
-      pick.state(
-        "ok",
-        (best.name || modelName(best.id)) + (screenCapable ? "" : " · chat only"),
-      );
-      view.querySelector("h1").textContent = tr("ChatGPT is connected");
-      $("sub").textContent = tr(
-        "ZOQMI connected to {model}. You can change it in Settings.",
-        { model: best.name || modelName(best.id) },
-      );
-      next.disabled = false;
-      next.focus();
-    } catch (error) {
-      if (current()) go("chatgpt", reason(error));
-    }
+    let connected = false;
+    let pending = false;
+    next.onclick = async () => {
+      if (pending) return;
+      if (connected) return after();
+      pending = true;
+      next.disabled = true;
+      next.textContent = tr("Opening ChatGPT…");
+      try {
+        const models = await sky.invoke("account", true);
+        if (mine !== token) return;
+        sign.state("ok", tr("Signed in"));
+        const best =
+          chatModels.map((model) => models.find((item) => item.id === model.id)).find(Boolean) ||
+          models[0];
+        if (!best)
+          throw Error("No models are available for this ChatGPT account. Check the account’s plan access and try again.");
+        const screenCapable =
+          best.inputModalities?.includes("image") ||
+          chatModels.some((known) => known.id === best.id);
+        prefs = await sky.invoke("connect", {
+          connection: "chatgpt",
+          model: best.id,
+          chatOnly: !screenCapable,
+        });
+        if (mine !== token) return;
+        pick.state(
+          "ok",
+          (best.name || modelName(best.id)) + (screenCapable ? "" : " · chat only"),
+        );
+        view.querySelector("h1").textContent = tr("ChatGPT is connected");
+        $("sub").textContent = tr(
+          "ZOQMI connected to {model}. You can change it in Settings.",
+          { model: best.name || modelName(best.id) },
+        );
+        connected = true;
+        next.disabled = false;
+        next.textContent = tr("Continue");
+        next.focus();
+      } catch (error) {
+        if (mine === token) go("chatgpt", reason(error));
+      } finally {
+        pending = false;
+        if (mine === token && !connected) {
+          next.disabled = false;
+          next.textContent = tr("Continue with ChatGPT");
+        }
+      }
+    };
+    next.focus();
   },
   async local() {
     const memory = line("", tr("Enough memory"), " ");
