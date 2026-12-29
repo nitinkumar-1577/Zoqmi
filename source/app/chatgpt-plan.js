@@ -180,7 +180,8 @@ class ChatGPTPlan {
       try { fs.rmSync(temporary, { force: true }); } catch {}
       try {
         const saved = fs.readFileSync(this.hostFile, "utf8").trim();
-        if (/^[0-9a-f-]{36}$/i.test(saved)) return saved;
+        if (/^urn:uuid:[0-9a-f-]{36}$/i.test(saved)) return saved;
+        if (/^[0-9a-f-]{36}$/i.test(saved)) return "urn:uuid:" + saved;
       } catch {}
       throw Error("ZOQMI could not register this device for ChatGPT sign-in.");
     }
@@ -365,6 +366,7 @@ class ChatGPTPlan {
       if (returning) {
         if (registration.idToken) parameters.id_token_hint = registration.idToken;
         if (registration.identity?.email) parameters.login_hint = registration.identity.email;
+        if (!registration.scopes?.includes(SHARING_SCOPE)) parameters.prompt = "consent";
       } else {
         parameters.agent_name_hint = "ZOQMI";
       }
@@ -406,8 +408,19 @@ class ChatGPTPlan {
       if (expectedSubject && identity.subject !== expectedSubject)
         throw Error("The signed-in ChatGPT account does not match the selected saved account. Your existing connection was not changed.");
       const scopes = data.scope.split(/\s+/).filter(Boolean);
+      // Retain validated identity and issued registration even when the user
+      // chooses identity-only access; a later consent attempt reuses this client.
+      this.writeRegistration({
+        version: 1,
+        clientId: returned.clientId,
+        extAgentHostId: this.hostId(),
+        subject: identity.subject,
+        identity: identity.identity,
+        idToken: data.id_token,
+        scopes,
+      });
       if (!scopes.includes("resource.invoke") || !scopes.includes(SHARING_SCOPE))
-        throw Error("ChatGPT sign-in completed, but plan-usage permission was not granted. Check account eligibility and approve the ZOQMI permission.");
+        throw Error("ChatGPT sign-in completed, but plan-usage permission was not granted. Choose Continue with ChatGPT again and approve plan usage if your account is eligible.");
       this.write({
         version: 1,
         clientId: returned.clientId,
@@ -476,7 +489,7 @@ class ChatGPTPlan {
             (data.id_token !== undefined && (typeof data.id_token !== "string" || !data.id_token)))
           throw Error("ChatGPT could not renew the secure connection. Sign in again.");
         const scopes = typeof data.scope === "string"
-          ? data.scope.split(/\\s+/).filter(Boolean)
+          ? data.scope.split(/\s+/).filter(Boolean)
           : saved.scopes;
         if (!scopes.includes("resource.invoke") || !scopes.includes(SHARING_SCOPE))
           throw Error("ChatGPT no longer grants ZOQMI permission to use plan allowance. Sign in again.");
@@ -567,15 +580,15 @@ class ChatGPTPlan {
     let revoked = false;
     try { saved = this.read(); } catch {}
     if (saved) {
-      // Keep the verified registration and ID-token hint for a future sign-in,
-      // but revoke and clear every renewable credential on sign-out.
+      // Keep the verified account and issued registration for future sign-in.
+      // Sign-out removes the ID-token hint as required by the SIWC flow.
       this.writeRegistration({
         version: 1,
         clientId: saved.clientId,
         extAgentHostId: saved.extAgentHostId || this.hostId(),
         subject: saved.subject,
         identity: saved.identity,
-        ...(saved.idToken ? { idToken: saved.idToken } : {}),
+        scopes: [],
       });
       try {
         const endpoints = await this.discovery();
