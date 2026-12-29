@@ -901,19 +901,23 @@ handle("voiceInfo", () => {
     voiceLockSupported: !hearsDirectly(),
   };
 });
-// Prepare a recording the same way live speech is prepared, so the voice print matches.
+// Voice enrollment uses the microphone's built-in echo/noise suppression and
+// conservative level normalization. RNNoise can gate quiet syllables out of a
+// short identity sample, so do not run an extra denoiser on this one recording.
 function preparedClip(pcm) {
-  let audio = pcm.subarray(0, pcm.length - (pcm.length % 640));
-  if (voiceSettings.state.noise) {
-    const cleaner = new Denoiser(16000);
-    if (cleaner.ready) {
-      const out = Buffer.alloc(audio.length);
-      for (let at = 0; at < audio.length; at += 640)
-        cleaner.process(audio.subarray(at, at + 640)).copy(out, at);
-      cleaner.close();
-      audio = out;
-    }
+  if (!Buffer.isBuffer(pcm) || pcm.length % 2)
+    throw Error("The microphone sample is not valid 16-bit audio.");
+  const audio = pcm.subarray(0, pcm.length - (pcm.length % 640));
+  let peak = 0;
+  let sum = 0;
+  for (let at = 0; at < audio.length; at += 2) {
+    const sample = audio.readInt16LE(at);
+    peak = Math.max(peak, Math.abs(sample));
+    sum += sample * sample;
   }
+  const rms = Math.sqrt(sum / Math.max(1, audio.length / 2));
+  if (peak < 24 || rms < 4)
+    throw Error("The microphone captured almost no voice. Check the selected input device and its input level.");
   return boost(audio);
 }
 handle("voiceEnrollment", (active) => {
@@ -931,11 +935,16 @@ handle("enrollVoice", async (clips) => {
   if (!speaker.available())
     throw Error("Voice matching isn’t available on this computer. " + speaker.why());
   const clip = clips[0];
-  if (typeof clip !== "string" || clip.length > 800000)
-    throw Error("That recording was too long.");
-  const print = speaker.embed(preparedClip(Buffer.from(clip, "base64")));
+  if (typeof clip !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(clip) || clip.length > 800000)
+    throw Error("The voice sample is not a valid recording.");
+  const pcm = Buffer.from(clip, "base64");
+  // A guided ten-second sample should contain at least eight seconds of PCM.
+  if (pcm.length < 16000 * 2 * 8 || pcm.length > 16000 * 2 * 12 || pcm.length % 2)
+    throw Error("The microphone did not capture the full ten-second sample. Try the one-take recording again.");
+  const print = speaker.embed(preparedClip(pcm));
   if (!print || print.length !== 256 || !print.every(Number.isFinite))
-    throw Error("I couldn’t hear enough clear speech. Check your microphone and record again in a quieter place.");
+    throw Error("The local voice model could not create a voice profile from this recording. Check the microphone input and that the bundled speaker model is installed.");
+  // Save and enable matching atomically: a failed sample never replaces an old one.
   write({ ...config, voiceprint: print, voiceLock: true });
   applyVoice();
   return true;
