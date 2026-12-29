@@ -802,7 +802,16 @@ function ensureListenerSpeech() {
       try {
         const turn = new AbortController();
         const text = await listenerSpeech.transcript(audio, turn.signal, pending);
-        if (text && listenerWanted()) heardInBackground(text);
+        if (text && listenerWanted()) {
+          // When voice matching is enabled, verify the wake phrase against the
+          // saved local voiceprint too. The sample is transient and stays local.
+          if (voiceSettings.state.lock) {
+            const pcm = speaker.pcmFromWave(audio);
+            if (!pcm || !speaker.matches(pcm, voiceSettings.state.print, voiceSettings.state.strict))
+              return;
+          }
+          heardInBackground(text);
+        }
       } catch {
         // Nothing usable was heard.
       } finally {
