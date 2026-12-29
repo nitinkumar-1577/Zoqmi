@@ -83,7 +83,6 @@ const {
   credentials,
   readKey,
   saveConfig,
-  codexModels,
   liveModels,
   slots,
   reviewLevel,
@@ -96,8 +95,7 @@ const { checkKey, inspectServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
 const { serviceName, isLive } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
-const { useConnectorFolder, installConnector } = require("./connector");
-const codex = require("./codex");
+const { useConnectorFolder } = require("./connector");
 const { OnDevice } = require("./on-device");
 const { Setup } = require("./setup-window");
 const { Presence } = require("./presence");
@@ -990,30 +988,6 @@ handle("setup", async (action, value) => {
     refreshSettings();
     quietOpen = true;
     return show();
-  }
-});
-// ChatGPT's own sign-in program. People who already have one keep it.
-handle("connector", async () => {
-  try {
-    return void codex.command();
-  } catch {
-    let last = 0;
-    await installConnector({
-      progress: (done, total) => {
-        if (done < total && Date.now() - last < 150) return;
-        last = Date.now();
-        setup.send("connector", { done, total });
-      },
-    }).catch((error) => {
-      throw Error(
-        {
-          space: "There isn’t enough free space for the ChatGPT connector.",
-          changed:
-            "The ChatGPT connector didn’t arrive intact, so ZOQMI threw it away. Try again.",
-        }[error.kind] ||
-          "The ChatGPT connector couldn’t be downloaded. Check your internet connection.",
-      );
-    });
   }
 });
 handle("onDevice", (action) => {
