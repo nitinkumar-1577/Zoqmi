@@ -77,6 +77,7 @@ class ChatGPTPlan {
         typeof safeStorage.isEncryptionAvailable !== "function")
       throw Error("The operating-system credential store is unavailable.");
     this.file = path.join(userDataPath, "chatgpt-plan.enc");
+    this.registrationFile = path.join(userDataPath, "chatgpt-registration.enc");
     this.hostFile = path.join(userDataPath, "chatgpt-host-id");
     this.safeStorage = safeStorage;
     this.openBrowser = openBrowser;
@@ -116,6 +117,38 @@ class ChatGPTPlan {
     } catch (error) {
       try { fs.rmSync(temporary, { force: true }); } catch {}
       throw Error("ZOQMI could not securely save the ChatGPT connection.");
+    }
+  }
+  readRegistration() {
+    this.encryptionReady();
+    try {
+      const value = JSON.parse(
+        this.safeStorage.decryptString(fs.readFileSync(this.registrationFile)),
+      );
+      if (!value || value.version !== 1 || typeof value.clientId !== "string" ||
+          !/^[a-zA-Z0-9_-]{1,200}$/.test(value.clientId) ||
+          value.clientId === "dynamic_agent_client")
+        throw Error();
+      return value;
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      throw Error("The saved ChatGPT registration could not be read. Disconnect it and sign in again.");
+    }
+  }
+  writeRegistration(value) {
+    this.encryptionReady();
+    fs.mkdirSync(path.dirname(this.registrationFile), { recursive: true });
+    const temporary = this.registrationFile + "." + crypto.randomUUID() + ".tmp";
+    try {
+      fs.writeFileSync(
+        temporary,
+        this.safeStorage.encryptString(JSON.stringify(value)),
+        { mode: 0o600, flag: "wx" },
+      );
+      fs.renameSync(temporary, this.registrationFile);
+    } catch {
+      try { fs.rmSync(temporary, { force: true }); } catch {}
+      throw Error("ZOQMI could not securely save the ChatGPT registration.");
     }
   }
   hostId() {
@@ -283,10 +316,14 @@ class ChatGPTPlan {
   async signIn() {
     this.encryptionReady();
     let previous = null;
-    try { previous = this.read(); }
-    catch {
+    let registration = null;
+    try {
+      previous = this.read();
+      registration = previous || this.readRegistration();
+    } catch {
       // A damaged encrypted record must not prevent a fresh, explicit sign-in.
       try { fs.rmSync(this.file, { force: true }); } catch {}
+      try { fs.rmSync(this.registrationFile, { force: true }); } catch {}
     }
     const endpoints = await this.discovery();
     const state = randomValue();
@@ -296,9 +333,10 @@ class ChatGPTPlan {
     const controller = new AbortController();
     const listener = await this.callback(state, previous?.clientId, controller.signal);
     try {
+      const returning = !!registration?.clientId;
       const authorization = new URL(safeUrl(endpoints.authorization_endpoint));
-      authorization.search = new URLSearchParams({
-        client_id: previous?.clientId || "dynamic_agent_client",
+      const parameters = {
+        client_id: registration?.clientId || "dynamic_agent_client",
         response_type: "code",
         redirect_uri: listener.uri,
         scope: SCOPES,
@@ -308,13 +346,31 @@ class ChatGPTPlan {
         code_challenge_method: "S256",
         code_challenge: challenge,
         ext_agent_host_id: this.hostId(),
-        ...(!previous?.clientId ? { agent_name_hint: "ZOQMI" } : {}),
-        prompt: "consent",
-      }).toString();
+      };
+      if (returning) {
+        if (registration.idToken) parameters.id_token_hint = registration.idToken;
+        if (registration.identity?.email) parameters.login_hint = registration.identity.email;
+      } else {
+        parameters.agent_name_hint = "ZOQMI";
+      }
+      authorization.search = new URLSearchParams(parameters).toString();
       if (typeof this.openBrowser !== "function") throw Error("ZOQMI could not open your browser for ChatGPT sign-in.");
       await this.openBrowser(authorization.href);
       const returned = await listener.result;
       listener.close();
+      if (registration?.clientId && returned.clientId !== registration.clientId)
+        throw Error("ChatGPT returned a different registration. Your saved account was not changed.");
+      // Persist the issued ID before exchanging the one-time code. If this code
+      // expires, the next attempt reuses the same registration rather than
+      // accidentally creating another ZOQMI client.
+      const issued = {
+        version: 1,
+        clientId: returned.clientId,
+        extAgentHostId: this.hostId(),
+        ...(registration?.identity ? { identity: registration.identity } : {}),
+        ...(registration?.idToken ? { idToken: registration.idToken } : {}),
+      };
+      this.writeRegistration(issued);
       const data = await this.tokenRequest(endpoints.token_endpoint, new URLSearchParams({
         grant_type: "authorization_code",
         client_id: returned.clientId,
@@ -331,20 +387,25 @@ class ChatGPTPlan {
           typeof data.scope !== "string")
         throw Error("ChatGPT did not return all the credentials and permissions ZOQMI needs.");
       const identity = await this.verifyIdentity(data.id_token, returned.clientId, nonce);
+      if (previous && identity.subject !== previous.subject)
+        throw Error("The signed-in ChatGPT account does not match the selected saved account. Your existing connection was not changed.");
       const scopes = data.scope.split(/\s+/).filter(Boolean);
       if (!scopes.includes("resource.invoke") || !scopes.includes(SHARING_SCOPE))
         throw Error("ChatGPT sign-in completed, but plan-usage permission was not granted. Check account eligibility and approve the ZOQMI permission.");
       this.write({
         version: 1,
         clientId: returned.clientId,
+        extAgentHostId: this.hostId(),
         subject: identity.subject,
         identity: identity.identity,
+        idToken: data.id_token,
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
         expiresAt: Date.now() + data.expires_in * 1000,
         ...(data.earliest_refresh_at !== undefined ? { earliestRefreshAt: data.earliest_refresh_at } : {}),
         scopes,
       });
+      try { fs.rmSync(this.registrationFile, { force: true }); } catch {}
       return this.session();
     } finally {
       listener.close();
@@ -380,18 +441,23 @@ class ChatGPTPlan {
       if (data.token_type !== "Bearer" && data.token_type !== "bearer" ||
           typeof data.access_token !== "string" || !data.access_token ||
           typeof data.refresh_token !== "string" || !data.refresh_token ||
-          typeof data.id_token !== "string" || typeof data.expires_in !== "number" ||
+          typeof data.expires_in !== "number" ||
           !Number.isFinite(data.expires_in) || data.expires_in <= 0 ||
-          typeof data.scope !== "string")
+          (data.scope !== undefined && typeof data.scope !== "string"))
         throw Error("ChatGPT could not renew the secure connection. Sign in again.");
-      const identity = await this.verifyIdentity(data.id_token, saved.clientId);
-      if (identity.subject !== saved.subject)
+      const identity = typeof data.id_token === "string"
+        ? await this.verifyIdentity(data.id_token, saved.clientId)
+        : null;
+      if (identity && identity.subject !== saved.subject)
         throw Error("The saved ChatGPT account changed. Sign in again to protect your account.");
-      const scopes = data.scope.split(/\s+/).filter(Boolean);
+      const scopes = typeof data.scope === "string"
+        ? data.scope.split(/\s+/).filter(Boolean)
+        : saved.scopes;
       if (!scopes.includes("resource.invoke") || !scopes.includes(SHARING_SCOPE))
         throw Error("ChatGPT no longer grants ZOQMI permission to use plan allowance. Sign in again.");
       const next = {
         ...saved,
+        ...(identity ? { idToken: data.id_token, identity: identity.identity } : {}),
         accessToken: data.access_token,
         refreshToken: data.refresh_token,
         expiresAt: Date.now() + data.expires_in * 1000,
