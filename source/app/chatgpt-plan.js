@@ -413,7 +413,16 @@ class ChatGPTPlan {
   }
   session() {
     const saved = this.read();
-    if (!saved) return { status: "disconnected", sharing: false };
+    if (!saved) {
+      let registration = null;
+      try { registration = this.readRegistration(); } catch {}
+      return {
+        status: "disconnected",
+        sharing: false,
+        ...(registration?.identity?.name ? { name: registration.identity.name } : {}),
+        ...(registration?.identity?.email ? { email: registration.identity.email } : {}),
+      };
+    }
     return {
       status: "connected",
       sharing: saved.scopes.includes(SHARING_SCOPE),
@@ -509,12 +518,23 @@ class ChatGPTPlan {
   }
   async disconnect() {
     let saved = null;
+    let revoked = false;
     try { saved = this.read(); } catch {}
     if (saved) {
+      // Keep the verified registration and ID-token hint for a future sign-in,
+      // but revoke and clear every renewable credential on sign-out.
+      this.writeRegistration({
+        version: 1,
+        clientId: saved.clientId,
+        extAgentHostId: saved.extAgentHostId || this.hostId(),
+        subject: saved.subject,
+        identity: saved.identity,
+        ...(saved.idToken ? { idToken: saved.idToken } : {}),
+      });
       try {
         const endpoints = await this.discovery();
         if (endpoints.revocation_endpoint) {
-          await this.request(safeUrl(endpoints.revocation_endpoint), {
+          const response = await this.request(safeUrl(endpoints.revocation_endpoint), {
             method: "POST",
             headers: { "content-type": "application/x-www-form-urlencoded" },
             body: new URLSearchParams({
@@ -525,12 +545,13 @@ class ChatGPTPlan {
             redirect: "error",
             signal: AbortSignal.timeout(10000),
           });
+          revoked = response.status === 200;
         }
       } catch {}
     }
     try { fs.rmSync(this.file, { force: true }); }
     catch { throw Error("ZOQMI could not remove the encrypted ChatGPT connection."); }
-    return this.session();
+    return { ...this.session(), revocationConfirmed: revoked };
   }
 }
 module.exports = { ChatGPTPlan, SHARING_SCOPE, readJwt };
