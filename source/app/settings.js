@@ -100,7 +100,12 @@ function aiLine() {
 }
 function aiStatus() {
   const id = prefs.provider;
-  if (id === "chatgpt") return tr("Signed in");
+  if (id === "chatgpt")
+    return prefs.chatgpt?.sharing
+      ? tr("Signed in · ChatGPT plan access enabled")
+      : prefs.chatgpt?.status === "connected"
+        ? tr("Signed in · plan permission not granted")
+        : tr("Not signed in");
   if (["here", "ollama", "studio", "minicpm"].includes(id))
     return tr("On {computer}", { computer: here() });
   const saved = prefs.credentials[id];
@@ -250,6 +255,13 @@ const pages = {
         ["custom", "ollama"].includes(prefs.provider)) &&
         section("models", tr("More models"), ""),
       chat &&
+        prefs.chatgpt?.sharing &&
+        two(
+          btn("sec", tr("Disconnect ChatGPT"), () =>
+            sky.invoke("forgetKey").then(applyPrefs).catch(fail),
+          ),
+        ),
+      chat &&
         row(
           tr("Speed"),
           tr("Fast uses more of your plan"),
@@ -319,7 +331,7 @@ const pages = {
   switch() {
     const setup = (step) => () => sky.invoke("openSetup", step).catch(fail);
     return [
-      opens("ChatGPT", tr("Uses the plan you already have"), setup("chatgpt")),
+      opens("ChatGPT", tr("Sign in with ChatGPT. Eligible Plus and Pro plans may share plan usage."), setup("chatgpt")),
       opens(
         tr("On {computer}", { computer: here() }),
         tr("Private and free. One 1.9 GB download."),
