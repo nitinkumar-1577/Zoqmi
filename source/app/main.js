@@ -688,8 +688,7 @@ function hearsDirectly() {
   if (slots[id] && id !== "custom" && !apiKey()) return false;
   return (
     isLive(id) ||
-    (id === "openrouter" && !!config.routerAudio) ||
-    (id === "chatgpt" && !config.localVoice)
+    (id === "openrouter" && !!config.routerAudio)
   );
 }
 function refreshSettings() {
