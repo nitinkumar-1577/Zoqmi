@@ -624,8 +624,8 @@ const pages = {
           status.textContent = tr("Get ready… {n}", { n: count });
           await new Promise((resolve) => setTimeout(resolve, 700));
         }
-        status.textContent = tr("Speak naturally for 5 seconds. Use your normal voice.");
-        const clip = await recordVoiceClip(5000, prefs?.noiseCancel !== false);
+        status.textContent = tr("Speak naturally for 10 seconds. Use your normal voice.");
+        const clip = await recordClip(10000);
         status.textContent = tr("Learning your voice…");
         await sky.invoke("enrollVoice", [clip]);
         status.textContent = tr("Done. Your voice profile is saved on this PC.");
@@ -921,6 +921,14 @@ async function recordClip(milliseconds) {
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
   const context = new AudioContext({ sampleRate: 16000 });
+  try {
+    if (context.state !== "running") await context.resume();
+    if (context.state !== "running") throw Error("The microphone audio stream is paused. Check Windows microphone privacy settings and try again.");
+  } catch (error) {
+    stream.getTracks().forEach((track) => track.stop());
+    await context.close().catch(() => {});
+    throw error;
+  }
   const source = context.createMediaStreamSource(stream);
   const tap = context.createScriptProcessor(4096, 1, 1);
   const parts = [];
@@ -936,6 +944,11 @@ async function recordClip(milliseconds) {
     await context.close();
   }
   const total = parts.reduce((sum, part) => sum + part.length, 0);
+  if (total < 16000 * 3) throw Error("The microphone did not provide enough audio. Check that the correct microphone is selected and try again.");
+  let power = 0;
+  for (const part of parts) for (const sample of part) power += sample * sample;
+  const rms = Math.sqrt(power / Math.max(1, total));
+  if (!Number.isFinite(rms) || rms < 0.0025) throw Error("I could not hear a clear voice sample. Check the microphone input level and speak naturally for the full recording.");
   const pcm = new Int16Array(total);
   let at = 0;
   for (const part of parts) {
