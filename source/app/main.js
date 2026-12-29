@@ -1070,7 +1070,10 @@ handle("connect", async (choice) => {
     !!routerList?.find((m) => m.id === model)?.audio;
   next.onboarded = !!config.onboarded;
   // A model that can't see pictures still works for talking and keyboard commands.
-  next.chatOnly = choice?.chatOnly === true;
+  next.chatOnly =
+    choice?.chatOnly === true ||
+    (connection === "chatgpt" &&
+      !require("./ai").chatModels.some((entry) => entry.id === model));
   const before = reviewMode();
   write(next);
   chosen = "";
