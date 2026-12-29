@@ -413,19 +413,14 @@ const screens = {
           models[0];
         if (!best)
           throw Error("No models are available for this ChatGPT account. Check the account’s plan access and try again.");
-        const screenCapable =
-          best.inputModalities?.includes("image") ||
-          chatModels.some((known) => known.id === best.id);
+        // The public ChatGPT plan-sharing route is text-only in ZOQMI.
         prefs = await sky.invoke("connect", {
           connection: "chatgpt",
           model: best.id,
-          chatOnly: !screenCapable,
+          chatOnly: true,
         });
         if (mine !== token) return;
-        pick.state(
-          "ok",
-          (best.name || modelName(best.id)) + (screenCapable ? "" : " · chat only"),
-        );
+        pick.state("ok", (best.name || modelName(best.id)) + " · text chat");
         view.querySelector("h1").textContent = tr("ChatGPT is connected");
         $("sub").textContent = tr(
           "ZOQMI connected to {model}. You can change it in Settings.",
