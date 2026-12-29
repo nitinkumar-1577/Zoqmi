@@ -76,28 +76,34 @@ function configure({ name, gate } = {}) {
 // Where the name sits in what was heard: returns how many leading words to drop.
 function find(text, name = state.name) {
   const heard = words(text);
-  const target = words(name);
-  if (!target.length || !heard.length) return 0;
-  const goal = skeleton(target.join(""));
-  const allowed = goal.length >= 6 ? 2 : goal.length >= 3 ? 1 : 0;
-  // The name may follow one greeting word ("hey", "ओके") or two ("ok hey").
-  for (let start = 0; start <= 2 && start < heard.length; start++) {
-    if (start && !prefixes.has(heard[start - 1].toLowerCase())) break;
-    // Speech recognizers sometimes split one short wake name into two or
-    // three words ("ZOQMI" -> "Zoq Mi"). Compare the joined sound, but only
-    // for a single configured name word to avoid swallowing command words.
-    const maxParts = target.length === 1 ? 3 : target.length;
-    for (let parts = maxParts; parts >= target.length; parts--) {
-      const end = start + parts;
-      if (end > heard.length) continue;
-      const heardName = heard.slice(start, end);
-      const got = skeleton(heardName.join(""));
-      if (
-        (goal && got && distance(got, goal) <= allowed) ||
-        (!goal &&
-          heardName.join(" ").toLowerCase() === target.join(" ").toLowerCase())
-      )
-        return end;
+  if (!heard.length) return 0;
+  // Keep the saved name and accept the two familiar defaults as aliases.
+  // This is only local matching of a short transcript; no audio leaves the PC.
+  const targets = [...new Set([name, "ZOQMI", "Jarvis"])]
+    .map((candidate) => words(candidate))
+    .filter((target) => target.length);
+  for (const target of targets) {
+    const goal = skeleton(target.join(""));
+    const allowed = goal.length >= 6 ? 2 : goal.length >= 3 ? 1 : 0;
+    // The name may follow one greeting word ("hey", "ओके") or two ("ok hey").
+    for (let start = 0; start <= 2 && start < heard.length; start++) {
+      if (start && !prefixes.has(heard[start - 1].toLowerCase())) break;
+      // Speech recognizers sometimes split one short wake name into two or
+      // three words ("ZOQMI" -> "Zoq Mi"). Compare the joined sound, but only
+      // for a single configured name word to avoid swallowing command words.
+      const maxParts = target.length === 1 ? 3 : target.length;
+      for (let parts = maxParts; parts >= target.length; parts--) {
+        const end = start + parts;
+        if (end > heard.length) continue;
+        const heardName = heard.slice(start, end);
+        const got = skeleton(heardName.join(""));
+        if (
+          (goal && got && distance(got, goal) <= allowed) ||
+          (!goal &&
+            heardName.join(" ").toLowerCase() === target.join(" ").toLowerCase())
+        )
+          return end;
+      }
     }
   }
   return 0;
