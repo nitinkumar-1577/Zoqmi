@@ -1089,7 +1089,16 @@ handle("connect", async (choice) => {
     });
   return settings();
 });
-handle("forgetKey", () => {
+handle("forgetKey", async () => {
+  if (provider() === "chatgpt") {
+    await getChatGPTPlan().disconnect();
+    const next = { ...config };
+    delete next.provider;
+    write(next);
+    stop();
+    refreshSettings();
+    return settings();
+  }
   const slot = slots[provider()];
   if (!slot) return settings();
   const next = { ...config };
@@ -1951,6 +1960,7 @@ function localVoiceClient() {
   });
 }
 class ChatGPTPlanClient extends OpenAI {
+  static label = "ChatGPT";
   constructor(_key, callbacks) {
     super("", {
       ...callbacks,
