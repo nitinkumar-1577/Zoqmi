@@ -118,29 +118,19 @@ function aiStatus() {
 // conversation, so only there it's a choice.
 function hearing() {
   const computer = { computer: here() };
-  if (prefs.provider !== "chatgpt")
-    return tip(
-      prefs.hears === "ai"
-        ? tr("{service} hears you directly while you talk.", {
-            service: tr(serviceName(prefs.provider)),
-          })
-        : tr(
-            "Speech is turned into text on {computer}. The sound is never saved or sent.",
-            computer,
-          ),
-    );
-  return (
-    prefs.voice &&
-    toggles(
-      tr("Turn speech into text on {computer}", computer),
-      tr(
-        prefs.hears === "here"
-          ? "The sound is never saved or sent"
-          : "Off. ChatGPT hears you directly.",
-      ),
-      prefs.hears === "here",
-      attempt((on) => set("localVoice", on)),
-    )
+  if (prefs.provider === "chatgpt")
+    return prefs.voice
+      ? tip(tr("Speech is transcribed on {computer}. Only the recognized text is sent to ChatGPT.", computer))
+      : "";
+  return tip(
+    prefs.hears === "ai"
+      ? tr("{service} hears you directly while you talk.", {
+          service: tr(serviceName(prefs.provider)),
+        })
+      : tr(
+          "Speech is turned into text on {computer}. The sound is never saved or sent.",
+          computer,
+        ),
   );
 }
 const connect = (connection, model) =>
