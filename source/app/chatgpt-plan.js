@@ -98,7 +98,17 @@ class ChatGPTPlan {
           typeof value.accessToken !== "string" || !value.accessToken ||
           typeof value.refreshToken !== "string" || !value.refreshToken ||
           typeof value.expiresAt !== "number" || !Number.isFinite(value.expiresAt) ||
-          !Array.isArray(value.scopes))
+          !Array.isArray(value.scopes) ||
+          (value.pendingRefresh !== undefined &&
+            (!value.pendingRefresh || typeof value.pendingRefresh !== "object" ||
+              typeof value.pendingRefresh.idToken !== "string" || !value.pendingRefresh.idToken ||
+              typeof value.pendingRefresh.receivedAt !== "number" || !Number.isSafeInteger(value.pendingRefresh.receivedAt) ||
+              !Array.isArray(value.pendingRefresh.scopes) ||
+              !value.pendingRefresh.credentials ||
+              typeof value.pendingRefresh.credentials.accessToken !== "string" ||
+              typeof value.pendingRefresh.credentials.refreshToken !== "string" ||
+              typeof value.pendingRefresh.credentials.expiresAt !== "number" ||
+              !Number.isFinite(value.pendingRefresh.credentials.expiresAt))))
         throw Error();
       return value;
     } catch (error) {
@@ -190,7 +200,7 @@ class ChatGPTPlan {
     });
     return this.discoveryPromise;
   }
-  async verifyIdentity(token, clientId, nonce) {
+  async verifyIdentity(token, clientId, nonce, receivedAt) {
     const discovery = await this.discovery();
     const jwt = readJwt(token);
     if (jwt.header.alg !== "RS256" || typeof jwt.header.kid !== "string")
@@ -206,7 +216,7 @@ class ChatGPTPlan {
       valid = crypto.verify("RSA-SHA256", Buffer.from(jwt.signingInput), publicKey, jwt.signature);
     } catch {}
     const claims = jwt.claims;
-    const now = Math.floor(Date.now() / 1000);
+    const now = Math.floor((receivedAt ?? Date.now()) / 1000);
     const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
     if (!valid || claims.iss !== discovery.issuer || !audiences.includes(clientId) ||
         (audiences.length > 1 && claims.azp !== clientId) ||
@@ -442,46 +452,73 @@ class ChatGPTPlan {
   async refresh(saved) {
     if (this.refreshing) return this.refreshing;
     this.refreshing = (async () => {
-      const endpoints = await this.discovery();
-      const earliest = typeof saved.earliestRefreshAt === "number"
-        ? saved.earliestRefreshAt * 1000
-        : typeof saved.earliestRefreshAt === "string"
-          ? Date.parse(saved.earliestRefreshAt)
-          : 0;
-      if (earliest > Date.now() && saved.expiresAt <= Date.now())
-        throw Error("ChatGPT is not ready to renew this connection yet. Try again shortly.");
-      const data = await this.tokenRequest(endpoints.token_endpoint, new URLSearchParams({
-        grant_type: "refresh_token",
-        client_id: saved.clientId,
-        refresh_token: saved.refreshToken,
-        resource: RESOURCE,
-      }));
-      if (data.token_type !== "Bearer" && data.token_type !== "bearer" ||
-          typeof data.access_token !== "string" || !data.access_token ||
-          typeof data.refresh_token !== "string" || !data.refresh_token ||
-          typeof data.expires_in !== "number" ||
-          !Number.isFinite(data.expires_in) || data.expires_in <= 0 ||
-          (data.scope !== undefined && typeof data.scope !== "string"))
-        throw Error("ChatGPT could not renew the secure connection. Sign in again.");
-      const identity = typeof data.id_token === "string"
-        ? await this.verifyIdentity(data.id_token, saved.clientId)
-        : null;
-      if (identity && identity.subject !== saved.subject)
+      let rotation = saved.pendingRefresh;
+      if (!rotation) {
+        const endpoints = await this.discovery();
+        const earliest = typeof saved.earliestRefreshAt === "number"
+          ? saved.earliestRefreshAt * 1000
+          : typeof saved.earliestRefreshAt === "string"
+            ? Date.parse(saved.earliestRefreshAt)
+            : 0;
+        if (earliest > Date.now() && saved.expiresAt <= Date.now())
+          throw Error("ChatGPT is not ready to renew this connection yet. Try again shortly.");
+        const data = await this.tokenRequest(endpoints.token_endpoint, new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: saved.clientId,
+          refresh_token: saved.refreshToken,
+          resource: RESOURCE,
+        }));
+        if ((data.token_type !== "Bearer" && data.token_type !== "bearer") ||
+            typeof data.access_token !== "string" || !data.access_token ||
+            typeof data.refresh_token !== "string" || !data.refresh_token ||
+            typeof data.expires_in !== "number" || !Number.isFinite(data.expires_in) || data.expires_in <= 0 ||
+            (data.scope !== undefined && typeof data.scope !== "string") ||
+            (data.id_token !== undefined && (typeof data.id_token !== "string" || !data.id_token)))
+          throw Error("ChatGPT could not renew the secure connection. Sign in again.");
+        const scopes = typeof data.scope === "string"
+          ? data.scope.split(/\\s+/).filter(Boolean)
+          : saved.scopes;
+        if (!scopes.includes("resource.invoke") || !scopes.includes(SHARING_SCOPE))
+          throw Error("ChatGPT no longer grants ZOQMI permission to use plan allowance. Sign in again.");
+        const credentials = {
+          accessToken: data.access_token,
+          refreshToken: data.refresh_token,
+          expiresAt: Date.now() + data.expires_in * 1000,
+          ...(data.earliest_refresh_at !== undefined ? { earliestRefreshAt: data.earliest_refresh_at } : {}),
+        };
+        if (typeof data.id_token === "string") {
+          rotation = {
+            credentials,
+            scopes,
+            idToken: data.id_token,
+            receivedAt: Date.now(),
+          };
+          // Persist token rotation before fetching JWKS or verifying identity.
+          // If the app exits or the network fails, the new refresh token is not lost.
+          this.write({ ...saved, pendingRefresh: rotation });
+        } else {
+          const next = { ...saved, ...credentials, scopes };
+          delete next.pendingRefresh;
+          this.write(next);
+          return next;
+        }
+      }
+      const identity = await this.verifyIdentity(
+        rotation.idToken,
+        saved.clientId,
+        undefined,
+        rotation.receivedAt,
+      );
+      if (identity.subject !== saved.subject)
         throw Error("The saved ChatGPT account changed. Sign in again to protect your account.");
-      const scopes = typeof data.scope === "string"
-        ? data.scope.split(/\s+/).filter(Boolean)
-        : saved.scopes;
-      if (!scopes.includes("resource.invoke") || !scopes.includes(SHARING_SCOPE))
-        throw Error("ChatGPT no longer grants ZOQMI permission to use plan allowance. Sign in again.");
       const next = {
         ...saved,
-        ...(identity ? { idToken: data.id_token, identity: identity.identity } : {}),
-        accessToken: data.access_token,
-        refreshToken: data.refresh_token,
-        expiresAt: Date.now() + data.expires_in * 1000,
-        ...(data.earliest_refresh_at !== undefined ? { earliestRefreshAt: data.earliest_refresh_at } : {}),
-        scopes,
+        ...rotation.credentials,
+        scopes: rotation.scopes,
+        idToken: rotation.idToken,
+        identity: identity.identity,
       };
+      delete next.pendingRefresh;
       this.write(next);
       return next;
     })().finally(() => { this.refreshing = null; });
@@ -492,13 +529,13 @@ class ChatGPTPlan {
     if (!saved) throw Error("Sign in with ChatGPT in ZOQMI Settings first.");
     if (!saved.scopes.includes(SHARING_SCOPE))
       throw Error("This ChatGPT connection does not have permission to use plan allowance.");
-    if (saved.expiresAt <= Date.now() + 60000) {
+    if (saved.pendingRefresh || saved.expiresAt <= Date.now() + 60000) {
       const earliest = typeof saved.earliestRefreshAt === "number"
         ? saved.earliestRefreshAt * 1000
         : typeof saved.earliestRefreshAt === "string"
           ? Date.parse(saved.earliestRefreshAt)
           : 0;
-      if (earliest > Date.now() && saved.expiresAt > Date.now())
+      if (!saved.pendingRefresh && earliest > Date.now() && saved.expiresAt > Date.now())
         return saved.accessToken;
       const renewed = await this.refresh(saved);
       return renewed.accessToken;
