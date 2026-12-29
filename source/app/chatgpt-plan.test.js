@@ -14,7 +14,7 @@ function storage() {
       const iv = crypto.randomBytes(12);
       const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
       const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-      return Buffer.concat([Buffer.from("E1"), iv, cipher.getAuthTag(), encrypted]);
+      return Buffer.concat([Buffer.from("E1"), iv, encrypted, cipher.getAuthTag()]);
     },
     decryptString: (encrypted) => {
       const bytes = Buffer.from(encrypted);
