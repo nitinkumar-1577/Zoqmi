@@ -154,9 +154,14 @@ class ChatGPTPlan {
   hostId() {
     try {
       const saved = fs.readFileSync(this.hostFile, "utf8").trim();
-      if (/^[0-9a-f-]{36}$/i.test(saved)) return saved;
+      if (/^urn:uuid:[0-9a-f-]{36}$/i.test(saved)) return saved;
+      if (/^[0-9a-f-]{36}$/i.test(saved)) {
+        const host = "urn:uuid:" + saved;
+        fs.writeFileSync(this.hostFile, host, { mode: 0o600 });
+        return host;
+      }
     } catch {}
-    const value = crypto.randomUUID();
+    const value = "urn:uuid:" + crypto.randomUUID();
     fs.mkdirSync(path.dirname(this.hostFile), { recursive: true });
     const temporary = this.hostFile + "." + crypto.randomUUID() + ".tmp";
     fs.writeFileSync(temporary, value, { mode: 0o600, flag: "wx" });
@@ -331,7 +336,7 @@ class ChatGPTPlan {
     const verifier = randomValue();
     const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
     const controller = new AbortController();
-    const listener = await this.callback(state, previous?.clientId, controller.signal);
+    const listener = await this.callback(state, registration?.clientId, controller.signal);
     try {
       const returning = !!registration?.clientId;
       const authorization = new URL(safeUrl(endpoints.authorization_endpoint));
