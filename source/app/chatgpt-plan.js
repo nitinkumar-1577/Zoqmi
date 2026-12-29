@@ -426,6 +426,9 @@ class ChatGPTPlan {
         sharing: false,
         ...(registration?.identity?.name ? { name: registration.identity.name } : {}),
         ...(registration?.identity?.email ? { email: registration.identity.email } : {}),
+        ...(this.lastRevocationConfirmed !== undefined
+          ? { revocationConfirmed: this.lastRevocationConfirmed }
+          : {}),
       };
     }
     return {
@@ -556,6 +559,7 @@ class ChatGPTPlan {
     }
     try { fs.rmSync(this.file, { force: true }); }
     catch { throw Error("ZOQMI could not remove the encrypted ChatGPT connection."); }
+    this.lastRevocationConfirmed = revoked;
     return { ...this.session(), revocationConfirmed: revoked };
   }
 }
