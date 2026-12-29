@@ -38,3 +38,10 @@ test("recognizes common speech-to-text variants of the saved Jarvis name", () =>
   assert.equal(wake.find("Hey Jarvish open Chrome"), 2);
   assert.equal(wake.filter("हे जार्विस क्रोम खोलो", 6000), "क्रोम खोलो");
 });
+
+
+test("accepts Hey Jarvis and Hey ZOQMI even when another wake name is saved", () => {
+  wake.configure({ name: "Computer", gate: false });
+  assert.equal(wake.filter("Hey Jarvis open Chrome", 7000), "open Chrome");
+  assert.equal(wake.filter("Hey ZOQMI open Settings", 8000), "open Settings");
+});
