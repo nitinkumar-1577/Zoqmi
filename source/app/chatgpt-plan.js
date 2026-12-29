@@ -392,7 +392,8 @@ class ChatGPTPlan {
           typeof data.scope !== "string")
         throw Error("ChatGPT did not return all the credentials and permissions ZOQMI needs.");
       const identity = await this.verifyIdentity(data.id_token, returned.clientId, nonce);
-      if (previous && identity.subject !== previous.subject)
+      const expectedSubject = previous?.subject || registration?.subject;
+      if (expectedSubject && identity.subject !== expectedSubject)
         throw Error("The signed-in ChatGPT account does not match the selected saved account. Your existing connection was not changed.");
       const scopes = data.scope.split(/\s+/).filter(Boolean);
       if (!scopes.includes("resource.invoke") || !scopes.includes(SHARING_SCOPE))
