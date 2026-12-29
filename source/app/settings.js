@@ -615,17 +615,17 @@ const pages = {
       .catch((error) => {
         info.textContent = tr(reason(error));
       });
-    // One guided recording is enough to create a local voice profile.
+    // One 10-second sample creates and enables the local voice profile.
     const teach = async () => {
       status.textContent = "";
       await sky.invoke("voiceEnrollment", true);
       try {
         for (let count = 3; count > 0; count--) {
           status.textContent = tr("Get ready… {n}", { n: count });
-          await new Promise((resolve) => setTimeout(resolve, 700));
+          await new Promise((resolve) => setTimeout(resolve, 500));
         }
-        status.textContent = tr("Speak naturally for 5 seconds. Use your normal voice.");
-        const clip = await recordVoiceClip(5000, prefs?.noiseCancel !== false);
+        status.textContent = tr("Speak naturally for 10 seconds. Use your normal voice.");
+        const clip = await recordVoiceClip(10000);
         status.textContent = tr("Learning your voice…");
         await sky.invoke("enrollVoice", [clip]);
         status.textContent = tr("Done. Your voice profile is saved on this PC.");
@@ -918,32 +918,60 @@ const positions = new Map();
 // Records the microphone for a few seconds and returns 16 kHz mono 16-bit sound as base64.
 async function recordClip(milliseconds) {
   const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
   });
-  const context = new AudioContext({ sampleRate: 16000 });
-  const source = context.createMediaStreamSource(stream);
-  const tap = context.createScriptProcessor(4096, 1, 1);
+  let context;
+  let source;
+  let tap;
   const parts = [];
-  tap.onaudioprocess = (event) => parts.push(new Float32Array(event.inputBuffer.getChannelData(0)));
-  source.connect(tap);
-  tap.connect(context.destination); // stays silent: nothing is written to the output
   try {
+    context = new AudioContext({ sampleRate: 16000 });
+    source = context.createMediaStreamSource(stream);
+    tap = context.createScriptProcessor(4096, 1, 1);
+    tap.onaudioprocess = (event) =>
+      parts.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    source.connect(tap);
+    tap.connect(context.destination);
+    await context.resume();
+    if (context.state !== "running")
+      throw Error(tr("The microphone audio is paused. Check Windows microphone privacy settings."));
     await new Promise((resolve) => setTimeout(resolve, milliseconds));
   } finally {
-    tap.disconnect();
-    source.disconnect();
+    try { tap?.disconnect(); } catch {}
+    try { source?.disconnect(); } catch {}
     stream.getTracks().forEach((track) => track.stop());
-    await context.close();
+    if (context && context.state !== "closed") await context.close();
   }
   const total = parts.reduce((sum, part) => sum + part.length, 0);
+  if (total < Math.floor(16000 * milliseconds / 1000 * 0.9))
+    throw Error(tr("The microphone did not capture the full voice sample. Check microphone access and try again."));
+  let peak = 0;
+  let sumSquares = 0;
+  for (const part of parts) {
+    for (let i = 0; i < part.length; i++) {
+      const sample = part[i];
+      peak = Math.max(peak, Math.abs(sample));
+      sumSquares += sample * sample;
+    }
+  }
+  const rms = Math.sqrt(sumSquares / total);
+  if (peak < 0.00025 || rms < 0.00004)
+    throw Error(tr("No clear microphone signal was captured. Check the selected microphone and speak normally."));
   const pcm = new Int16Array(total);
   let at = 0;
   for (const part of parts) {
-    for (let i = 0; i < part.length; i++) pcm[at++] = Math.max(-32768, Math.min(32767, Math.round(part[i] * 32767)));
+    for (let i = 0; i < part.length; i++)
+      pcm[at++] = Math.max(-32768, Math.min(32767, Math.round(part[i] * 32767)));
   }
   let binary = "";
   const bytes = new Uint8Array(pcm.buffer);
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 }
 function go(next) {
