@@ -112,6 +112,47 @@ test("manual Check now downloads and restarts without a second confirmation", as
   assert.match(feed.url, /v1\.1\.2\/$/);
 });
 
+test("a downloaded update installs automatically when an active task finishes", async () => {
+  let busy = true;
+  let restarted = false;
+  const updates = new Updates({
+    app: { isPackaged: true, getVersion: () => "1.1.1" },
+    ask: async () => false,
+    shell: { openExternal() {} },
+    busy: () => busy,
+    beforeRestart() {},
+    platform: "win32",
+    arch: "x64",
+    installs: () => true,
+    engine: () => ({
+      on() {},
+      setFeedURL() {},
+      async checkForUpdates() { return { isUpdateAvailable: true, updateInfo: manifest }; },
+    }),
+    downloadWindows: async () => "C:\\Temp\\ZOQMI-1.1.2-win-x64-Setup.exe",
+    progress() {},
+  });
+  updates.latest = async () => ({ version: "1.1.2", file, automatic: true });
+  updates.download = async () => {
+    updates.windowsInstaller = "C:\\Temp\\ZOQMI-1.1.2-win-x64-Setup.exe";
+    updates.getting = null;
+  };
+  updates.restart = async () => {
+    assert.equal(busy, false);
+    restarted = true;
+    updates.ready = null;
+  };
+  try {
+    await updates.check(true);
+    assert.equal(restarted, false);
+    busy = false;
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    assert.equal(restarted, true);
+  } finally {
+    clearTimeout(updates.installTimer);
+  }
+});
+
 test("Windows Restart launches the staged installer helper and quits only after it starts", async () => {
   const fs = require("node:fs");
   const os = require("node:os");

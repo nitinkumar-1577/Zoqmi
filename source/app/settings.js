@@ -617,15 +617,11 @@ const pages = {
       });
     // One guided recording is enough to create a local voice profile.
     const teach = async () => {
-      status.textContent = "";
-      await sky.invoke("voiceEnrollment", true);
+      status.textContent = tr("Speak naturally for 10 seconds. Use your normal voice.");
       try {
-        for (let count = 3; count > 0; count--) {
-          status.textContent = tr("Get ready… {n}", { n: count });
-          await new Promise((resolve) => setTimeout(resolve, 700));
-        }
-        status.textContent = tr("Speak naturally for 5 seconds. Use your normal voice.");
-        const clip = await recordVoiceClip(5000, prefs?.noiseCancel !== false);
+        // Start the AudioContext and request the microphone directly from this
+        // button press; then pause the background listener before recording.
+        const clip = await recordClip(10000, () => sky.invoke("voiceEnrollment", true));
         status.textContent = tr("Learning your voice…");
         await sky.invoke("enrollVoice", [clip]);
         status.textContent = tr("Done. Your voice profile is saved on this PC.");
@@ -916,26 +912,44 @@ function draw1(title, back, ...nodes) {
 }
 const positions = new Map();
 // Records the microphone for a few seconds and returns 16 kHz mono 16-bit sound as base64.
-async function recordClip(milliseconds) {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+async function recordClip(milliseconds, onReady) {
+  // Create and resume audio during the user's button press. Chromium can keep
+  // a newly-created context suspended if setup waits through a countdown.
   const context = new AudioContext({ sampleRate: 16000 });
-  const source = context.createMediaStreamSource(stream);
-  const tap = context.createScriptProcessor(4096, 1, 1);
+  let stream, source, tap;
   const parts = [];
-  tap.onaudioprocess = (event) => parts.push(new Float32Array(event.inputBuffer.getChannelData(0)));
-  source.connect(tap);
-  tap.connect(context.destination); // stays silent: nothing is written to the output
   try {
+    if (context.state !== "running") await context.resume();
+    if (context.state !== "running")
+      throw Error("The microphone audio stream is paused. Check Windows microphone privacy settings and try again.");
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    await onReady?.();
+    if (context.state !== "running") await context.resume();
+    if (context.state !== "running")
+      throw Error("The microphone audio stream is paused. Check Windows microphone privacy settings and try again.");
+    source = context.createMediaStreamSource(stream);
+    tap = context.createScriptProcessor(4096, 1, 1);
+    tap.onaudioprocess = (event) => parts.push(new Float32Array(event.inputBuffer.getChannelData(0)));
+    source.connect(tap);
+    tap.connect(context.destination); // stays silent: nothing is written to the output
     await new Promise((resolve) => setTimeout(resolve, milliseconds));
   } finally {
-    tap.disconnect();
-    source.disconnect();
-    stream.getTracks().forEach((track) => track.stop());
-    await context.close();
+    if (tap) {
+      tap.onaudioprocess = null;
+      tap.disconnect();
+    }
+    source?.disconnect();
+    stream?.getTracks().forEach((track) => track.stop());
+    await context.close().catch(() => {});
   }
   const total = parts.reduce((sum, part) => sum + part.length, 0);
+  if (total < 16000 * 3) throw Error("The microphone did not provide enough audio. Check that the correct microphone is selected and try again.");
+  let power = 0;
+  for (const part of parts) for (const sample of part) power += sample * sample;
+  const rms = Math.sqrt(power / Math.max(1, total));
+  if (!Number.isFinite(rms) || rms < 0.0025) throw Error("I could not hear a clear voice sample. Check the microphone input level and speak naturally for the full recording.");
   const pcm = new Int16Array(total);
   let at = 0;
   for (const part of parts) {

@@ -8,6 +8,15 @@ test("recognizes Hey ZOQMI and removes the wake phrase before running the comman
   assert.equal(wake.filter("Hey ZOQMI open Chrome", 1000), "open Chrome");
 });
 
+test("recognizes both built-in wake aliases regardless of the saved name", () => {
+  wake.configure({ name: "ZOQMI", gate: false });
+  assert.equal(wake.filter("Hey Jarvis open Chrome", 1500), "open Chrome");
+  assert.equal(wake.filter("Hey ZOQMI open Chrome", 1600), "open Chrome");
+  wake.configure({ name: "Nova", gate: false });
+  assert.equal(wake.filter("Hey Jarvis open Chrome", 1700), "open Chrome");
+  assert.equal(wake.filter("Hey ZOQMI open Chrome", 1800), "open Chrome");
+});
+
 test("recognizes a custom saved wake name", () => {
   wake.configure({ name: "Jarvis", gate: false });
   assert.equal(wake.find("Hey Jarvis open Chrome"), 2);
