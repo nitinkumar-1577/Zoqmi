@@ -104,6 +104,7 @@ test("manual Check now downloads and restarts without a second confirmation", as
     },
     progress() {},
   });
+  updates.enabled = true;
   updates.latest = async () => ({ version: "1.1.2", file, automatic: true });
   updates.restart = async () => { restarted = true; };
   await updates.check(true);
