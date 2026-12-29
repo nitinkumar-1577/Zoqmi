@@ -154,6 +154,7 @@ class Updates {
     });
     this.windowsInstaller = null;
     this.downloadController = null;
+    this.installTimer = null;
     this.handingOff = false;
     this.offer = null;
     this.current = app.getVersion();
@@ -311,8 +312,9 @@ class Updates {
       if (this.busy()) {
         await this.confirm(
           this.tr("Update downloaded"),
-          this.tr("The update is downloaded. Stop the active task, then click Check now again to install it."),
+          this.tr("The update is downloaded. It will install and restart automatically when the current task finishes."),
         );
+        this.deferRestart();
         return;
       }
       await this.restart();
@@ -325,6 +327,29 @@ class Updates {
       this.downloadController = null;
       this.progress("");
     }
+  }
+  // A verified update waits for the current task to finish, then installs
+  // without requiring the user to check for updates a second time.
+  deferRestart() {
+    if (!this.ready || this.installTimer || this.handingOff) return;
+    const attempt = async () => {
+      this.installTimer = null;
+      if (!this.ready || this.handingOff) return;
+      if (this.busy()) {
+        this.installTimer = setTimeout(attempt, 1000);
+        this.installTimer.unref?.();
+        return;
+      }
+      try {
+        await this.restart();
+      } catch (error) {
+        this.lastError = error;
+        console.error("[ZOQMI updater]", error);
+        await this.failure(error).catch(() => {});
+      }
+    };
+    this.installTimer = setTimeout(attempt, 1000);
+    this.installTimer.unref?.();
   }
   // Only a press on Restart gets here. The offer may be older than the task.
   async restart() {
