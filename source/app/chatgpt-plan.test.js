@@ -62,6 +62,12 @@ test("direct ChatGPT sign-in validates OIDC, encrypts tokens, and lists visible 
     const address = String(url);
     if (address.endsWith("/.well-known/openid-configuration")) return response(discovery);
     if (address.endsWith("/keys")) return response({ keys: [jwk] });
+    if (address.endsWith("/revoke")) {
+      const form = new URLSearchParams(init.body);
+      assert.equal(form.get("client_id"), clientId);
+      assert.equal(form.get("token_type_hint"), "refresh_token");
+      return new Response(null, { status: 200 });
+    }
     if (address.endsWith("/token")) {
       const form = new URLSearchParams(init.body);
       assert.equal(form.get("client_id"), clientId);
@@ -93,6 +99,8 @@ test("direct ChatGPT sign-in validates OIDC, encrypts tokens, and lists visible 
       const auth = new URL(address);
       assert.equal(auth.origin, "https://auth.openai.com");
       assert.equal(auth.searchParams.get("client_id"), "dynamic_agent_client");
+      assert.equal(auth.searchParams.get("agent_name_hint"), "ZOQMI");
+      assert.match(auth.searchParams.get("ext_agent_host_id"), /^urn:uuid:/);
       assert.equal(auth.searchParams.get("resource"), "https://api.openai.com/v1");
       assert.ok(auth.searchParams.get("code_challenge"));
       assert.equal(auth.searchParams.get("code_challenge_method"), "S256");
@@ -121,6 +129,18 @@ test("direct ChatGPT sign-in validates OIDC, encrypts tokens, and lists visible 
     assert.deepEqual(await client.listModels(), [
       { id: "gpt-6.1-terra", name: "GPT 6.1 Terra" },
     ]);
+    assert.deepEqual(
+      await client.disconnect(),
+      {
+        status: "disconnected",
+        sharing: false,
+        name: "ZOQMI Test",
+        email: "zoqmi@example.invalid",
+        revocationConfirmed: true,
+      },
+    );
+    assert.equal(fs.existsSync(path.join(folder, "chatgpt-plan.enc")), false);
+    assert.equal(fs.existsSync(path.join(folder, "chatgpt-registration.enc")), true);
   } finally {
     await fs.promises.rm(folder, { recursive: true, force: true });
   }
@@ -194,7 +214,10 @@ test("disconnect removes an unreadable encrypted ChatGPT credential file", async
     openBrowser: async () => {},
   });
   try {
-    assert.deepEqual(await client.disconnect(), { status: "disconnected", sharing: false });
+    assert.deepEqual(
+      await client.disconnect(),
+      { status: "disconnected", sharing: false, revocationConfirmed: false },
+    );
     assert.equal(fs.existsSync(file), false);
   } finally {
     await fs.promises.rm(folder, { recursive: true, force: true });
