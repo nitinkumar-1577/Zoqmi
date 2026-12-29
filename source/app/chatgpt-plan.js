@@ -176,6 +176,7 @@ class ChatGPTPlan {
         typeof claims.sub !== "string" || !claims.sub ||
         typeof claims.exp !== "number" || claims.exp <= now - 5 ||
         typeof claims.iat !== "number" || claims.iat > now + 60 ||
+        (claims.nbf !== undefined && (typeof claims.nbf !== "number" || claims.nbf > now + 5)) ||
         (nonce !== undefined && claims.nonce !== nonce))
       throw Error("ChatGPT identity verification failed. Start sign-in again.");
     return {
@@ -281,7 +282,12 @@ class ChatGPTPlan {
   }
   async signIn() {
     this.encryptionReady();
-    const previous = this.read();
+    let previous = null;
+    try { previous = this.read(); }
+    catch {
+      // A damaged encrypted record must not prevent a fresh, explicit sign-in.
+      try { fs.rmSync(this.file, { force: true }); } catch {}
+    }
     const endpoints = await this.discovery();
     const state = randomValue();
     const nonce = randomValue();
@@ -436,7 +442,8 @@ class ChatGPTPlan {
     return "Bearer " + await this.accessToken();
   }
   async disconnect() {
-    const saved = this.read();
+    let saved = null;
+    try { saved = this.read(); } catch {}
     if (saved) {
       try {
         const endpoints = await this.discovery();
