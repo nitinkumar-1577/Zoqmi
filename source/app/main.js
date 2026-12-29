@@ -1045,9 +1045,9 @@ handle("connect", async (choice) => {
   next.onboarded = !!config.onboarded;
   // A model that can't see pictures still works for talking and keyboard commands.
   next.chatOnly =
+    connection === "chatgpt" ||
     choice?.chatOnly === true ||
-    (connection === "chatgpt" &&
-      !require("./ai").chatModels.some((entry) => entry.id === model));
+    !require("./ai").chatModels.some((entry) => entry.id === model);
   const before = reviewMode();
   write(next);
   chosen = "";
@@ -1942,6 +1942,11 @@ class ChatGPTPlanClient extends OpenAI {
       ...callbacks,
       getAuthorization: () => getChatGPTPlan().authorization(),
     });
+  }
+  // The official plan-sharing client currently supports text messages only.
+  // Do not send screenshots or desktop-action tools through this connection.
+  payload(messages) {
+    return super.payload(messages, true);
   }
 }
 function connect() {
