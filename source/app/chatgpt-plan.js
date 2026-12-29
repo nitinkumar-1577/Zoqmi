@@ -193,7 +193,7 @@ class ChatGPTPlan {
       body: form.toString(),
     }, "authorization");
   }
-  async callback(redirectUri, expectedState, savedClientId, signal) {
+  async callback(expectedState, savedClientId, signal) {
     let finish;
     let settled = false;
     const result = new Promise((resolve, reject) => {
@@ -205,11 +205,17 @@ class ChatGPTPlan {
       };
     });
     const server = http.createServer((req, res) => {
-      const url = new URL(req.url || "/", redirectUri);
       const address = server.address();
-      if (req.method !== "GET" || !address || req.headers.host !== "127.0.0.1:" + address.port ||
-          url.origin !== redirectUri.slice(0, redirectUri.lastIndexOf(CALLBACK_PATH)) ||
-          url.pathname !== CALLBACK_PATH) {
+      if (!address || typeof address === "string") {
+        res.writeHead(404).end("Not found");
+        return;
+      }
+      const origin = "http://127.0.0.1:" + address.port;
+      let url;
+      try { url = new URL(req.url || "/", origin); }
+      catch { res.writeHead(400).end("Invalid request"); return; }
+      if (req.method !== "GET" || req.headers.host !== "127.0.0.1:" + address.port ||
+          url.origin !== origin || url.pathname !== CALLBACK_PATH) {
         res.writeHead(404).end("Not found");
         return;
       }
@@ -238,7 +244,10 @@ class ChatGPTPlan {
       }
       finish(null, { code, clientId });
     });
+    let closed = false;
     const close = () => {
+      if (closed) return;
+      closed = true;
       signal?.removeEventListener("abort", abort);
       server.close();
       server.closeAllConnections?.();
@@ -256,10 +265,15 @@ class ChatGPTPlan {
       if (!address || typeof address === "string") throw Error("ZOQMI could not open a secure sign-in callback.");
       const uri = "http://127.0.0.1:" + address.port + CALLBACK_PATH;
       signal?.addEventListener("abort", abort, { once: true });
-      return { uri, result: Promise.race([
+      let timer;
+      const timed = Promise.race([
         result,
-        new Promise((_, reject) => setTimeout(() => reject(Error("ChatGPT sign-in timed out. Try again.")), 180000)),
-      ]), close };
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Error("ChatGPT sign-in timed out. Try again.")), 180000);
+          timer.unref?.();
+        }),
+      ]).finally(() => clearTimeout(timer));
+      return { uri, result: timed, close };
     } catch (error) {
       close();
       throw error;
@@ -274,7 +288,7 @@ class ChatGPTPlan {
     const verifier = randomValue();
     const challenge = crypto.createHash("sha256").update(verifier).digest("base64url");
     const controller = new AbortController();
-    const listener = await this.callback(null, state, previous?.clientId, controller.signal);
+    const listener = await this.callback(state, previous?.clientId, controller.signal);
     try {
       const authorization = new URL(safeUrl(endpoints.authorization_endpoint));
       authorization.search = new URLSearchParams({
@@ -389,6 +403,13 @@ class ChatGPTPlan {
     if (!saved.scopes.includes(SHARING_SCOPE))
       throw Error("This ChatGPT connection does not have permission to use plan allowance.");
     if (saved.expiresAt <= Date.now() + 60000) {
+      const earliest = typeof saved.earliestRefreshAt === "number"
+        ? saved.earliestRefreshAt * 1000
+        : typeof saved.earliestRefreshAt === "string"
+          ? Date.parse(saved.earliestRefreshAt)
+          : 0;
+      if (earliest > Date.now() && saved.expiresAt > Date.now())
+        return saved.accessToken;
       const renewed = await this.refresh(saved);
       return renewed.accessToken;
     }
