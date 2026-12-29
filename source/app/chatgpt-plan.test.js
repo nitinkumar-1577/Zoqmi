@@ -7,13 +7,25 @@ const path = require("node:path");
 const { ChatGPTPlan } = require("./chatgpt-plan");
 
 function storage() {
+  const key = crypto.createHash("sha256").update("ZOQMI test-only credential store").digest();
   return {
     isEncryptionAvailable: () => true,
-    encryptString: (value) => Buffer.from("OS-ENCRYPTED:" + value),
-    decryptString: (value) => {
-      const text = value.toString();
-      if (!text.startsWith("OS-ENCRYPTED:")) throw Error("not encrypted");
-      return text.slice("OS-ENCRYPTED:".length);
+    encryptString: (value) => {
+      const iv = crypto.randomBytes(12);
+      const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+      const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+      return Buffer.concat([Buffer.from("E1"), iv, cipher.getAuthTag(), encrypted]);
+    },
+    decryptString: (encrypted) => {
+      const bytes = Buffer.from(encrypted);
+      if (bytes.length < 30 || bytes.subarray(0, 2).toString() !== "E1")
+        throw Error("not encrypted");
+      const iv = bytes.subarray(2, 14);
+      const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+      // The final 16 bytes before ciphertext end are the GCM authentication tag.
+      const ciphertext = bytes.subarray(14, -16);
+      decipher.setAuthTag(bytes.subarray(-16));
+      return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
     },
   };
 }
@@ -198,7 +210,11 @@ test("direct ChatGPT sign-in fails closed when plan-usage permission is not gran
 test("ChatGPT plan credentials require operating-system encryption", () => {
   const client = new ChatGPTPlan({
     userDataPath: path.join(os.tmpdir(), "zoqmi-secure-store-test"),
-    safeStorage: { isEncryptionAvailable: () => false },
+    safeStorage: {
+      isEncryptionAvailable: () => false,
+      encryptString: () => { throw Error("unavailable"); },
+      decryptString: () => { throw Error("unavailable"); },
+    },
     openBrowser: async () => {},
   });
   assert.throws(() => client.session(), /credential encryption is unavailable/);
