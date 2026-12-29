@@ -157,12 +157,17 @@ class ChatCompletions {
           turn.signal,
           AbortSignal.timeout(90000),
         ]);
+        const authorization = this.getAuthorization
+          ? await this.getAuthorization(requestSignal)
+          : this.key
+            ? "Bearer " + this.key
+            : "";
         const res = await this.request(endpoint, {
           method: "POST",
           redirect: "error",
           signal: requestSignal,
           headers: {
-            ...(this.key ? { Authorization: "Bearer " + this.key } : {}),
+            ...(authorization ? { Authorization: authorization } : {}),
             "Content-Type": "application/json",
             ...this.constructor.headers,
           },
@@ -173,9 +178,10 @@ class ChatCompletions {
         if (!res.ok)
           throw Error(
             {
-              401: "Check your " + label + " API key.",
+              401: label === "ChatGPT" ? "ChatGPT rejected the signed-in account. Sign in again in ZOQMI Settings." : "Check your " + label + " API key.",
               402: label + " needs more credits.",
-              429: label + " rate limit reached. Try again shortly.",
+              403: label === "ChatGPT" ? "This ChatGPT account or workspace cannot use plan allowance in ZOQMI." : label + " denied this request. Check its permissions.",
+              429: label === "ChatGPT" ? "Your ChatGPT plan usage limit has been reached. Check ChatGPT usage settings." : label + " rate limit reached. Try again shortly.",
             }[res.status] ||
               label + " returned " + res.status + ". Check model availability.",
           );

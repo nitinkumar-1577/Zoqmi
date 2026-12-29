@@ -375,72 +375,72 @@ const screens = {
       );
       return;
     }
-    const add = line(
-      "go",
-      tr("Add the ChatGPT connector"),
-      tr("A small helper from OpenAI"),
+    const sign = line(
+      "",
+      tr("ChatGPT account"),
+      tr("Your account details stay in ZOQMI’s secure local credential store"),
     );
-    const sign = line("", tr("Sign in"), tr("Opens in your browser"));
     const pick = line(
       "",
-      tr("Pick the best model on your plan"),
-      tr("Needs to see the screen and answer quickly"),
+      tr("Model"),
+      tr("Available models are loaded from your ChatGPT account after sign-in"),
     );
-    const bar = h("i");
-    const progress = h(".prog", { hidden: true }, bar);
-    const next = primary(tr("Continue"), after, { disabled: true });
+    const next = primary(tr("Continue with ChatGPT"), null);
     show(
       copy(
-        tr("Connecting ChatGPT"),
-        tr("ZOQMI handles each of these for you."),
+        tr("Connect ChatGPT"),
+        tr("Use your eligible ChatGPT plan for text chat. This does not share your ChatGPT conversations or enable screen control."),
         true,
       ),
-      h(".card.in.d2", null, add, progress, sign, pick),
+      h(".card.in.d2", null, sign, pick),
       foot(next),
     );
     const mine = token;
-    const current = () => mine === token;
-    onConnector = ({ done, total }) => {
-      if (!current()) return;
-      progress.hidden = false;
-      bar.style.width = (100 * done) / total + "%";
-      add.lastChild.textContent = tr("{done} of {total} MB", {
-        done: Math.round(done / 1e6),
-        total: Math.round(total / 1e6),
-      });
+    let connected = false;
+    let pending = false;
+    next.onclick = async () => {
+      if (pending) return;
+      if (connected) return after();
+      pending = true;
+      next.disabled = true;
+      next.textContent = tr("Opening ChatGPT…");
+      try {
+        const models = await sky.invoke("account", true);
+        if (mine !== token) return;
+        sign.state("ok", tr("Signed in"));
+        const best =
+          chatModels.map((model) => models.find((item) => item.id === model.id)).find(Boolean) ||
+          models[0];
+        if (!best)
+          throw Error("No models are available for this ChatGPT account. Check the account’s plan access and try again.");
+        // The public ChatGPT plan-sharing route is text-only in ZOQMI.
+        prefs = await sky.invoke("connect", {
+          connection: "chatgpt",
+          model: best.id,
+          chatOnly: true,
+        });
+        if (mine !== token) return;
+        pick.state("ok", (best.name || modelName(best.id)) + " · text chat");
+        view.querySelector("h1").textContent = tr("ChatGPT is connected");
+        $("sub").textContent = tr(
+          "ZOQMI connected to {model}. You can change it in Settings.",
+          { model: (best.name || modelName(best.id)) + " · text chat" },
+        );
+        connected = true;
+        next.disabled = false;
+        next.textContent = tr("Continue");
+        next.focus();
+      } catch (error) {
+        if (mine === token) go("chatgpt", reason(error));
+      } finally {
+        pending = false;
+        if (mine === token && !connected) {
+          next.disabled = false;
+          next.textContent = tr("Continue with ChatGPT");
+        }
+      }
     };
-    try {
-      await sky.invoke("connector");
-      if (!current()) return;
-      progress.hidden = true;
-      add.state("ok", tr("Added"));
-      sign.state("go", tr("Waiting for you"));
-      const models = await sky.invoke("account", true);
-      if (!current()) return;
-      sign.state("ok", tr("Signed in"));
-      pick.state("go");
-      const best =
-        chatModels
-          .map((m) => models.find((x) => x.id === m.id))
-          .find(Boolean) || models[0];
-      if (!best)
-        throw Error("Your plan has no model that can see the screen yet.");
-      prefs = await sky.invoke("connect", {
-        connection: "chatgpt",
-        model: best.id,
-      });
-      if (!current()) return;
-      pick.state("ok", modelName(best.id));
-      view.querySelector("h1").textContent = tr("ChatGPT is connected");
-      $("sub").textContent = tr(
-        "ZOQMI picked {model}. You can change it in Settings.",
-        { model: modelName(best.id) },
-      );
-      next.disabled = false;
-      next.focus();
-    } catch (error) {
-      if (current()) go("chatgpt", reason(error));
-    }
+    next.focus();
   },
   async local() {
     const memory = line("", tr("Enough memory"), " ");

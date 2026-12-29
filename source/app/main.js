@@ -72,7 +72,7 @@ const {
   WhisperUnavailable,
 } = require("./local-services");
 const { WhisperServer } = require("./whisper");
-const { Subscription, Server } = require("./codex");
+const { ChatGPTPlan } = require("./chatgpt-plan");
 const { OpenRouter, OpenRouterText, catalog } = require("./openrouter");
 const { OpenAI, Google } = require("./openai");
 const { TrustedRouter, trustedRouterModels } = require("./trustedrouter");
@@ -83,7 +83,6 @@ const {
   credentials,
   readKey,
   saveConfig,
-  codexModels,
   liveModels,
   slots,
   reviewLevel,
@@ -96,8 +95,7 @@ const { checkKey, inspectServer } = require("./connections");
 const { trouble, unanswered, unsure } = require("./trouble");
 const { serviceName, isLive } = require("./ai");
 const { Hotkey, labels } = require("./hotkey");
-const { useConnectorFolder, installConnector } = require("./connector");
-const codex = require("./codex");
+const { useConnectorFolder } = require("./connector");
 const { OnDevice } = require("./on-device");
 const { Setup } = require("./setup-window");
 const { Presence } = require("./presence");
@@ -147,47 +145,23 @@ let visibility;
 let barUnseen = false;
 const provider = () =>
   config.provider || availableKey(config, providerEnv) || "chatgpt";
-let auth;
-async function account(login) {
-  auth?.close("Sign-in cancelled.");
-  const client = (auth = new Server());
-  try {
-    const list = async () =>
-      codexModels((await client.request("model/list")).data);
-    if (await client.account()) return await list();
-    if (!login) return [];
-    const { authUrl, loginId } = await client.request("account/login/start", {
-      type: "chatgpt",
+let chatgptPlan;
+function getChatGPTPlan() {
+  if (!chatgptPlan) {
+    chatgptPlan = new ChatGPTPlan({
+      userDataPath: app.getPath("userData"),
+      safeStorage,
+      openBrowser: (url) => shell.openExternal(url),
     });
-    const url = new URL(authUrl);
-    if (url.origin !== "https://auth.openai.com")
-      throw Error("Unexpected sign-in location.");
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(Error("Sign-in timed out. Try again.")),
-        180000,
-      );
-      client.onError = (message) => {
-        clearTimeout(timer);
-        reject(Error(message));
-      };
-      client.onEvent = ({ method, params }) => {
-        if (method !== "account/login/completed" || params.loginId !== loginId)
-          return;
-        clearTimeout(timer);
-        if (params.success) resolve(true);
-        else reject(Error("Sign-in was cancelled."));
-      };
-      shell.openExternal(authUrl).catch((e) => {
-        clearTimeout(timer);
-        reject(e);
-      });
-    });
-    return await list();
-  } finally {
-    client.close();
-    if (auth === client) auth = null;
   }
+  return chatgptPlan;
+}
+async function account(login) {
+  const client = getChatGPTPlan();
+  if (login) await client.signIn();
+  const session = client.session();
+  if (!session.sharing) return [];
+  return client.listModels();
 }
 const localOnlyMessage = "Try scroll, screenshot, open or label.";
 function setupHandler(name, fn) {
@@ -653,6 +627,10 @@ function settings() {
     updateProgress,
     provider: connection,
     configured: configured(),
+    chatgpt: (() => {
+      try { return getChatGPTPlan().session(); }
+      catch { return { status: "reauth_required", sharing: false }; }
+    })(),
     model: modelSettings(config, providerEnv)[connection] || chosen,
     models: modelSettings(config, providerEnv),
     locale,
@@ -708,8 +686,7 @@ function hearsDirectly() {
   if (slots[id] && id !== "custom" && !apiKey()) return false;
   return (
     isLive(id) ||
-    (id === "openrouter" && !!config.routerAudio) ||
-    (id === "chatgpt" && !config.localVoice)
+    (id === "openrouter" && !!config.routerAudio)
   );
 }
 function refreshSettings() {
@@ -901,19 +878,23 @@ handle("voiceInfo", () => {
     voiceLockSupported: !hearsDirectly(),
   };
 });
-// Prepare a recording the same way live speech is prepared, so the voice print matches.
+// Voice enrollment uses the microphone's built-in echo/noise suppression and
+// conservative level normalization. RNNoise can gate quiet syllables out of a
+// short identity sample, so do not run an extra denoiser on this one recording.
 function preparedClip(pcm) {
-  let audio = pcm.subarray(0, pcm.length - (pcm.length % 640));
-  if (voiceSettings.state.noise) {
-    const cleaner = new Denoiser(16000);
-    if (cleaner.ready) {
-      const out = Buffer.alloc(audio.length);
-      for (let at = 0; at < audio.length; at += 640)
-        cleaner.process(audio.subarray(at, at + 640)).copy(out, at);
-      cleaner.close();
-      audio = out;
-    }
+  if (!Buffer.isBuffer(pcm) || pcm.length % 2)
+    throw Error("The microphone sample is not valid 16-bit audio.");
+  const audio = pcm.subarray(0, pcm.length - (pcm.length % 640));
+  let peak = 0;
+  let sum = 0;
+  for (let at = 0; at < audio.length; at += 2) {
+    const sample = audio.readInt16LE(at);
+    peak = Math.max(peak, Math.abs(sample));
+    sum += sample * sample;
   }
+  const rms = Math.sqrt(sum / Math.max(1, audio.length / 2));
+  if (peak < 24 || rms < 4)
+    throw Error("The microphone captured almost no voice. Check the selected input device and its input level.");
   return boost(audio);
 }
 handle("voiceEnrollment", (active) => {
@@ -931,11 +912,16 @@ handle("enrollVoice", async (clips) => {
   if (!speaker.available())
     throw Error("Voice matching isn’t available on this computer. " + speaker.why());
   const clip = clips[0];
-  if (typeof clip !== "string" || clip.length > 800000)
-    throw Error("That recording was too long.");
-  const print = speaker.embed(preparedClip(Buffer.from(clip, "base64")));
+  if (typeof clip !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(clip) || clip.length > 800000)
+    throw Error("The voice sample is not a valid recording.");
+  const pcm = Buffer.from(clip, "base64");
+  // A guided ten-second sample should contain at least eight seconds of PCM.
+  if (pcm.length < 16000 * 2 * 8 || pcm.length > 16000 * 2 * 12 || pcm.length % 2)
+    throw Error("The microphone did not capture the full ten-second sample. Try the one-take recording again.");
+  const print = speaker.embed(preparedClip(pcm));
   if (!print || print.length !== 256 || !print.every(Number.isFinite))
-    throw Error("I couldn’t hear enough clear speech. Check your microphone and record again in a quieter place.");
+    throw Error("The local voice model could not create a voice profile from this recording. Check the microphone input and that the bundled speaker model is installed.");
+  // Save and enable matching atomically: a failed sample never replaces an old one.
   write({ ...config, voiceprint: print, voiceLock: true });
   applyVoice();
   return true;
@@ -1004,30 +990,6 @@ handle("setup", async (action, value) => {
     return show();
   }
 });
-// ChatGPT's own sign-in program. People who already have one keep it.
-handle("connector", async () => {
-  try {
-    return void codex.command();
-  } catch {
-    let last = 0;
-    await installConnector({
-      progress: (done, total) => {
-        if (done < total && Date.now() - last < 150) return;
-        last = Date.now();
-        setup.send("connector", { done, total });
-      },
-    }).catch((error) => {
-      throw Error(
-        {
-          space: "There isn’t enough free space for the ChatGPT connector.",
-          changed:
-            "The ChatGPT connector didn’t arrive intact, so ZOQMI threw it away. Try again.",
-        }[error.kind] ||
-          "The ChatGPT connector couldn’t be downloaded. Check your internet connection.",
-      );
-    });
-  }
-});
 handle("onDevice", (action) => {
   if (action === "download") onDevice.download();
   else if (action === "cancel") onDevice.cancel();
@@ -1082,7 +1044,10 @@ handle("connect", async (choice) => {
     !!routerList?.find((m) => m.id === model)?.audio;
   next.onboarded = !!config.onboarded;
   // A model that can't see pictures still works for talking and keyboard commands.
-  next.chatOnly = choice?.chatOnly === true;
+  next.chatOnly =
+    connection === "chatgpt" ||
+    choice?.chatOnly === true ||
+    !require("./ai").chatModels.some((entry) => entry.id === model);
   const before = reviewMode();
   write(next);
   chosen = "";
@@ -1100,7 +1065,16 @@ handle("connect", async (choice) => {
     });
   return settings();
 });
-handle("forgetKey", () => {
+handle("forgetKey", async () => {
+  if (provider() === "chatgpt") {
+    await getChatGPTPlan().disconnect();
+    const next = { ...config };
+    delete next.provider;
+    write(next);
+    stop();
+    refreshSettings();
+    return settings();
+  }
   const slot = slots[provider()];
   if (!slot) return settings();
   const next = { ...config };
@@ -1961,6 +1935,20 @@ function localVoiceClient() {
     tr,
   });
 }
+class ChatGPTPlanClient extends OpenAI {
+  static label = "ChatGPT";
+  constructor(_key, callbacks) {
+    super("", {
+      ...callbacks,
+      getAuthorization: () => getChatGPTPlan().authorization(),
+    });
+  }
+  // The official plan-sharing client currently supports text messages only.
+  // Do not send screenshots or desktop-action tools through this connection.
+  payload(messages) {
+    return super.payload(messages, true);
+  }
+}
 function connect() {
   if (waylandOnly) throw Error(tr(localOnlyMessage));
   if (!configured()) {
@@ -1978,7 +1966,7 @@ function connect() {
     return (live = localVoiceClient());
   }
   const Client = {
-    chatgpt: Subscription,
+    chatgpt: ChatGPTPlanClient,
     openai: OpenAI,
     google: Google,
     api: Live,
@@ -2558,8 +2546,7 @@ function cleanup() {
   closeLabelWorker();
   live?.close();
   live = null;
-  auth?.close();
-  auth = null;
+  chatgptPlan = null;
   whisper?.close();
   onDevice?.close();
   setup?.close();

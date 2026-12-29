@@ -132,6 +132,7 @@ class Updates {
     downloadWindows = downloadWindowsInstaller,
     scheduleWindows = scheduleWindowsInstaller,
     quit = () => app.quit(),
+    installDelay = 2000,
   }) {
     Object.assign(this, {
       tr,
@@ -151,8 +152,11 @@ class Updates {
       downloadWindows,
       scheduleWindows,
       quit,
+      installDelay,
     });
     this.windowsInstaller = null;
+    this.installTimer = null;
+    this.installRequested = false;
     this.downloadController = null;
     this.handingOff = false;
     this.offer = null;
@@ -181,11 +185,16 @@ class Updates {
             pid: process.pid,
           });
           this.beforeRestart();
+          this.handingOff = true;
+          this.quit();
         } catch (error) {
+          // Keep the running app open when the installer handoff fails.
+          // A failed helper launch must never look like a successful update.
+          this.handingOff = false;
+          this.installRequested = false;
           this.lastError = error;
           console.error("[ZOQMI updater]", error);
-        } finally {
-          this.quit();
+          this.propose(this.ready);
         }
       })();
     };
@@ -204,10 +213,39 @@ class Updates {
     this.launchTimer.unref();
     this.timer.unref();
   }
-  // Quitting stops the timers. A downloaded update still installs.
+  // Quitting stops release checks. A staged update remains available.
   close() {
     clearTimeout(this.launchTimer);
     clearInterval(this.timer);
+  }
+  // Install as soon as the current voice/task session becomes idle. The user
+  // never needs to click Check now a second time after a download completes.
+  queueInstall() {
+    if (!this.ready) return false;
+    this.installRequested = true;
+    if (this.installTimer) return true;
+    const attempt = async () => {
+      if (!this.installRequested || this.handingOff) {
+        clearInterval(this.installTimer);
+        this.installTimer = null;
+        return;
+      }
+      if (this.busy()) return;
+      clearInterval(this.installTimer);
+      this.installTimer = null;
+      try {
+        await this.restart();
+      } catch (error) {
+        this.installRequested = false;
+        this.lastError = error;
+        console.error("[ZOQMI updater]", error);
+        this.propose(this.ready);
+      }
+    };
+    this.installTimer = setInterval(() => void attempt(), this.installDelay);
+    this.installTimer.unref?.();
+    void attempt();
+    return true;
   }
   shouldTell(choice) {
     return typeof choice !== "boolean" && this.app.isPackaged;
@@ -282,7 +320,11 @@ class Updates {
           if (this.quiet && !this.enabled) return;
           this.ready = update;
         }
-        if (this.quiet) return this.propose(update);
+        if (this.quiet) {
+          this.propose(update);
+          this.queueInstall();
+          return;
+        }
       }
       this.offer = null;
       if (!update) {
@@ -309,10 +351,8 @@ class Updates {
         this.ready = update;
       }
       if (this.busy()) {
-        await this.confirm(
-          this.tr("Update downloaded"),
-          this.tr("The update is downloaded. Stop the active task, then click Check now again to install it."),
-        );
+        this.propose(update);
+        this.queueInstall();
         return;
       }
       await this.restart();
@@ -329,12 +369,12 @@ class Updates {
   // Only a press on Restart gets here. The offer may be older than the task.
   async restart() {
     if (!this.ready) return;
-    if (this.busy())
-      return await this.confirm(
-        this.tr("A session is active"),
-        this.tr("Stop the session before restarting."),
-      );
+    if (this.busy()) {
+      this.queueInstall();
+      return;
+    }
     this.quiet = false;
+    this.installRequested = false;
     if (this.platform === "win32") {
       const installDir = windowsInstallFolder({ execPath: this.execPath });
       if (!installDir || !this.windowsInstaller)
