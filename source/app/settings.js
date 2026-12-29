@@ -627,7 +627,7 @@ const pages = {
           await new Promise((resolve) => setTimeout(resolve, 500));
         }
         status.textContent = tr("Speak naturally for 10 seconds. Use your normal voice.");
-        const clip = await recordVoiceClip(10000);
+        const clip = await recordClip(10000);
         status.textContent = tr("Learning your voice…");
         await sky.invoke("enrollVoice", [clip]);
         status.textContent = tr("Done. Your voice profile is saved on this PC.");
