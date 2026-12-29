@@ -245,8 +245,15 @@ const pages = {
         ["custom", "ollama"].includes(prefs.provider)) &&
         section("models", tr("More models"), ""),
       chat &&
+        prefs.chatgpt?.status === "disconnected" &&
+        prefs.chatgpt?.revocationConfirmed === false &&
+        tip(tr("Signed out on this PC. Open ChatGPT Settings → Usage to verify or remove ZOQMI access."), "warn"),
+      chat &&
         prefs.chatgpt?.sharing &&
         two(
+          btn("sec", tr("Manage usage"), () =>
+            sky.invoke("openLink", "https://chatgpt.com/settings/usage").catch(fail),
+          ),
           btn("sec", tr("Disconnect ChatGPT"), () =>
             sky.invoke("forgetKey").then(applyPrefs).catch(fail),
           ),
