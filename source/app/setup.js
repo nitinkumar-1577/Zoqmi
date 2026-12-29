@@ -389,7 +389,7 @@ const screens = {
     show(
       copy(
         tr("Connect ChatGPT"),
-        tr("Use your eligible ChatGPT plan in ZOQMI. This does not share your ChatGPT conversations."),
+        tr("Use your eligible ChatGPT plan for text chat. This does not share your ChatGPT conversations or enable screen control."),
         true,
       ),
       h(".card.in.d2", null, sign, pick),
@@ -429,7 +429,7 @@ const screens = {
         view.querySelector("h1").textContent = tr("ChatGPT is connected");
         $("sub").textContent = tr(
           "ZOQMI connected to {model}. You can change it in Settings.",
-          { model: best.name || modelName(best.id) },
+          { model: (best.name || modelName(best.id)) + " · text chat" },
         );
         connected = true;
         next.disabled = false;
