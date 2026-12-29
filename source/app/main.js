@@ -72,7 +72,7 @@ const {
   WhisperUnavailable,
 } = require("./local-services");
 const { WhisperServer } = require("./whisper");
-const { Subscription, Server } = require("./codex");
+const { ChatGPTPlan } = require("./chatgpt-plan");
 const { OpenRouter, OpenRouterText, catalog } = require("./openrouter");
 const { OpenAI, Google } = require("./openai");
 const { TrustedRouter, trustedRouterModels } = require("./trustedrouter");
@@ -147,47 +147,23 @@ let visibility;
 let barUnseen = false;
 const provider = () =>
   config.provider || availableKey(config, providerEnv) || "chatgpt";
-let auth;
-async function account(login) {
-  auth?.close("Sign-in cancelled.");
-  const client = (auth = new Server());
-  try {
-    const list = async () =>
-      codexModels((await client.request("model/list")).data);
-    if (await client.account()) return await list();
-    if (!login) return [];
-    const { authUrl, loginId } = await client.request("account/login/start", {
-      type: "chatgpt",
+let chatgptPlan;
+function getChatGPTPlan() {
+  if (!chatgptPlan) {
+    chatgptPlan = new ChatGPTPlan({
+      userDataPath: app.getPath("userData"),
+      safeStorage,
+      openBrowser: (url) => shell.openExternal(url),
     });
-    const url = new URL(authUrl);
-    if (url.origin !== "https://auth.openai.com")
-      throw Error("Unexpected sign-in location.");
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(Error("Sign-in timed out. Try again.")),
-        180000,
-      );
-      client.onError = (message) => {
-        clearTimeout(timer);
-        reject(Error(message));
-      };
-      client.onEvent = ({ method, params }) => {
-        if (method !== "account/login/completed" || params.loginId !== loginId)
-          return;
-        clearTimeout(timer);
-        if (params.success) resolve(true);
-        else reject(Error("Sign-in was cancelled."));
-      };
-      shell.openExternal(authUrl).catch((e) => {
-        clearTimeout(timer);
-        reject(e);
-      });
-    });
-    return await list();
-  } finally {
-    client.close();
-    if (auth === client) auth = null;
   }
+  return chatgptPlan;
+}
+async function account(login) {
+  const client = getChatGPTPlan();
+  if (login) await client.signIn();
+  const session = client.session();
+  if (!session.sharing) return [];
+  return client.listModels();
 }
 const localOnlyMessage = "Try scroll, screenshot, open or label.";
 function setupHandler(name, fn) {
@@ -653,6 +629,10 @@ function settings() {
     updateProgress,
     provider: connection,
     configured: configured(),
+    chatgpt: (() => {
+      try { return getChatGPTPlan().session(); }
+      catch { return { status: "reauth_required", sharing: false }; }
+    })(),
     model: modelSettings(config, providerEnv)[connection] || chosen,
     models: modelSettings(config, providerEnv),
     locale,
@@ -1970,6 +1950,14 @@ function localVoiceClient() {
     tr,
   });
 }
+class ChatGPTPlanClient extends OpenAI {
+  constructor(_key, callbacks) {
+    super("", {
+      ...callbacks,
+      getAuthorization: () => getChatGPTPlan().authorization(),
+    });
+  }
+}
 function connect() {
   if (waylandOnly) throw Error(tr(localOnlyMessage));
   if (!configured()) {
@@ -1987,7 +1975,7 @@ function connect() {
     return (live = localVoiceClient());
   }
   const Client = {
-    chatgpt: Subscription,
+    chatgpt: ChatGPTPlanClient,
     openai: OpenAI,
     google: Google,
     api: Live,
@@ -2567,8 +2555,7 @@ function cleanup() {
   closeLabelWorker();
   live?.close();
   live = null;
-  auth?.close();
-  auth = null;
+  chatgptPlan = null;
   whisper?.close();
   onDevice?.close();
   setup?.close();
