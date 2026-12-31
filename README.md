@@ -8,17 +8,17 @@
 
 ## Download
 
-The latest published Windows release is **ZOQMI v1.1.9**.
+The latest published Windows release is **ZOQMI v1.2.0**.
 
 - [Download the latest Windows installer](https://github.com/nitinkumar-1577/Zoqmi/releases/latest)
 - [View all releases](https://github.com/nitinkumar-1577/Zoqmi/releases)
 
-For v1.1.9, the release includes `ZOQMI-1.1.9-win-x64-Setup.exe` and `ZOQMI-1.1.9-win-x64-Setup.zip`.
+For v1.2.0, the release includes `ZOQMI-1.2.0-win-x64-Setup.exe` and `ZOQMI-1.2.0-win-x64-Setup.zip`.
 
 ## Install and run
 
 1. Open the [latest release page](https://github.com/nitinkumar-1577/Zoqmi/releases/latest).
-2. Download `ZOQMI-1.1.9-win-x64-Setup.exe` from **Assets** (or the matching installer asset shown for the latest release).
+2. Download `ZOQMI-1.2.0-win-x64-Setup.exe` from **Assets** (or the matching installer asset shown for the latest release).
 3. Run the installer and follow the setup prompts.
 4. Start ZOQMI from the Start menu or desktop shortcut.
 
