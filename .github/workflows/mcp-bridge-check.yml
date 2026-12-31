@@ -3,6 +3,7 @@ name: ZOQMI MCP bridge checks
 on:
   push:
     branches:
+      - main
       - feature/zoqmi-agent-mcp-bridge
   pull_request:
     branches:
